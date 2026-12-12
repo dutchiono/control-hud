@@ -87,6 +87,7 @@ final class Feed {
     if(fresh!=null)result.put(key,fresh);
    }else result.put(key,old);
   }
+  if(next.has(ProviderStatus.KEY))result.put(ProviderStatus.KEY,next.getJSONArray(ProviderStatus.KEY));
   if(next.has(DeploymentReceipts.KEY))result.put(DeploymentReceipts.KEY,next.getJSONArray(DeploymentReceipts.KEY));
   return result;
  }

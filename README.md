@@ -1,13 +1,13 @@
 # Control HUD for Android
 
-A home-screen dashboard for websites, servers, GitHub repositories and optional Codex quotas. This community edition starts empty and has no default server, accounts, credentials, project list, or automatic updater. Package: `app.controlhud.android`, Android 8.0+.
+A home-screen dashboard for websites, servers, GitHub repositories, optional official Codex pairing, and optional Claude, Grok, and Hermes status supplied by your server. This community edition starts empty and has no default server, accounts, credentials, project list, or automatic updater. Package: `app.controlhud.android`, Android 8.0+.
 
-Download the signed installable edition from the [Control HUD page](https://miono.live/control-hud/). No connection to that site is required to use the app.
+[Download the signed Android build and read the setup guide](https://miono.live/control-hud/). The app does not depend on that site.
 
 ## First run
 
 1. Install a trusted build. Open **Control HUD → Settings → Add a website** or **Add a GitHub repository**. Use an HTTPS address or a public GitHub `owner/repository`. Your list stays on this phone; no account is needed.
-2. Long-press the Android home screen and add **Control HUD**. Tap its gear to pin Overview, Codex, Work, one website, one Codex slot, or Needs You. More details appear on larger widgets.
+2. Long-press the Android home screen and add **Control HUD**. Tap its gear to pin Overview, AI, Work, one website, one Codex slot, one provider, or Needs You. More details appear on larger widgets.
 3. Optional: connect your own HTTPS server to add host health, work items, inventory or deployment receipts. Codex pairing is a separate, optional service on your infrastructure. See [Self-hosted setup](server/README.md).
 
 The app reports **phone checks** separately from private server readings. Incidents deep-link to the matching in-app detail; **Copy incident** and **Share details** require your action. Work is the last report from your chosen feed, not a live list of agents across accounts. Feed-supplied arbitrary action links are not supported.
@@ -25,3 +25,5 @@ Tests: compile the Java host tests against the compiled classes and Android API 
 ## Privacy and credentials
 
 Feed and Codex scopes use different random bearer tokens. Use only your own trusted HTTPS origin. The app stores tokens using Android Keystore AES-GCM and disables Android backup. The phone sends tokens in HTTP Authorization headers, only to that scope's configured origin on fixed paths. Authenticated requests do not follow redirects. Do not commit or publish setup JSON files, dashboard snapshots, or provisioning tokens. The launcher uses local aliases or generic account labels; account emails, when available, are only shown in the app's account settings.
+
+Provider setup: [Claude, Grok and Hermes host-side adapters](server/providers/README.md).

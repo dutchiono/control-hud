@@ -13,6 +13,31 @@ Node 20+, an unprivileged service account, and a reverse proxy are recommended.
 
 Snapshot v1 requires `generatedAt` (ISO-8601 UTC) and `tasks` (up to 100, each with `id`, `title`, `status` of `working|blocked|done`, and optional `note`). Optional `server` has `label`, `observedAt`, `diskPercent`, `memoryPercent`, `load1m`, `sites` and `alerts`. Use `sites:[]` / `alerts:[]` when none; site rows use `label,url,state,note`; alert rows use `title,summary,observedAt`. Fresh, authenticated feed inventory can add plain HTTPS targets to local watchlists. Optional `deployment_receipts` follow `DeploymentReceipts.java`; positive live verification requires an actual runtime commit and check time. No data is fabricated and the sample server does not collect metrics automatically.
 
+## Optional Claude, Grok and Hermes reports
+
+Only the authenticated work/host feed supplies these cards. Control HUD does not request Claude/Grok/Hermes credentials, start a native sign-in flow for them, or derive consumer subscription quotas from usage counters. The provided server serves a file; it does not collect data from these systems for you. Each provider appears as not connected until your owner-operated source sends its data.
+
+Add optional `providers` to the snapshot:
+
+```json
+{
+  "providers": [
+    {
+      "id": "hermes",
+      "observedAt": "2026-12-01T12:30:00Z",
+      "state": "available",
+      "source": "My Hermes gateway",
+      "metrics": [{"label": "Gateway uptime", "value": "4h 22m"}]
+    }
+  ]
+}
+```
+
+- IDs: `claude`, `grok`, `hermes`. States: `available`, `degraded`, `unavailable`. You may add `note`, `label` and `source` as bounded plain text. Use real observation time and a clear source. Each new authenticated snapshot replaces the provider list.
+- Counters such as API requests, input/output tokens or gateway uptime belong in `metrics:[{label,value}]` and don't imply percentage remaining. No title, note, source or metric should contain secrets, logs, or raw account data.
+- Only when the provider or a trusted adapter exposes that exact quota, add `meters:[{label,remainingPercent,resetAt?}]` (integer 0–100 and optional ISO UTC timestamp). App suppresses bars on stale or unavailable data, after reset, and where the source provides no quota. No substitute 0% or 100%.
+- Claude API usage and Claude Code are distinct. Grok/xAI API team usage is not a Grok consumer cap. Hermes gateway uptime is operational status; its backend model/provider may have different limits. Keep the advertised scope explicit.
+
 ## Optional Codex quota bridge
 
 Use the official OpenAI Codex CLI on PATH and Node 20+. Run on a trusted owner-managed host, behind a VPN or authenticated private network. Each account uses its own service-owned 0700 profile directory. Never reuse a production agent's home, inherit untrusted plugins or tools, or configure an API key/session token to share with the Android app.
@@ -36,3 +61,7 @@ Run `node server/codex/pairing.mjs`. Restrict incoming clients and rate-limit be
 ```
 
 Tap **Connect**, request a code, and enter it only on the exact official OpenAI device page the app opens. Eligibility requires device-code authorization permitted for each account. The separately scoped meter endpoint supplies 5-hour/weekly readings only when valid and comparable. Bridge tests use mocks; the community package ships with no connected accounts or provisioned service.
+
+## Optional Claude, Grok and Hermes adapters
+
+See [provider setup and exact capabilities](providers/README.md). Each adapter is explicitly enabled on your host. Publish its output to a separate private file and set CONTROL_HUD_PROVIDER_FILE in the feed service. Provider observations keep their own timestamps and never refresh the date on old Work tasks.

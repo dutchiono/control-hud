@@ -49,6 +49,7 @@ final class Tasks {
    clean.put(item);
   }
   JSONObject out=new JSONObject().put("version",1).put("generatedAt",generatedAt).put("tasks",clean);
+  if(trusted&&source.has(ProviderStatus.KEY))out.put(ProviderStatus.KEY,ProviderStatus.clean(source));
   Monitor.copy(source,out);
   if(trusted&&source.has(DeploymentReceipts.KEY))out.put(DeploymentReceipts.KEY,DeploymentReceipts.clean(source));
   return out;

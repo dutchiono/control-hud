@@ -118,9 +118,9 @@ public final class ControlWidget extends AppWidgetProvider {
    String preset=Data.prefs(c).getString(WidgetSetupActivity.pref(id,"Mode"),"all");
    String target=Data.prefs(c).getString(WidgetSetupActivity.pref(id,"Key"),"");
    if(!WidgetPresentation.mode(preset))preset="all";
-   boolean singleSite="site".equals(preset),singleAccount="account".equals(preset),singleNeeds="needs".equals(preset);
+   boolean singleSite="site".equals(preset),singleAccount="account".equals(preset),singleProvider="provider".equals(preset),singleNeeds="needs".equals(preset);
    boolean all="all".equals(preset);
-   if(!all)tab=singleAccount||"codex".equals(preset)?1:singleNeeds||"work".equals(preset)?2:0;
+   if(!all)tab=singleAccount||singleProvider||"codex".equals(preset)?1:singleNeeds||"work".equals(preset)?2:0;
    JSONObject pinnedSite=null;
    if(singleSite)for(JSONObject site:observed)if(target.equals(site.optString("url"))){pinnedSite=site;break;}
    int pinnedPosition=-1;
@@ -138,7 +138,7 @@ public final class ControlWidget extends AppWidgetProvider {
    v.setViewVisibility(R.id.widget_tabs,all?View.VISIBLE:View.GONE);
    v.setOnClickPendingIntent(R.id.configure,configure(c,id));
    String heading=singleSite?pinnedSite==null?"Pinned site unavailable":pinnedSite.optString("name"):
-    singleAccount?"Pinned Codex account":singleNeeds?"Needs You":tab==0&&(failed!=null||alert!=null)?"Website and host status":glance;
+    singleAccount?"Pinned Codex account":singleProvider?ProviderStatus.label(target):singleNeeds?"Needs You":tab==0&&(failed!=null||alert!=null)?"Website and host status":glance;
    v.setTextViewText(R.id.quick_check,heading);
    JSONObject issue=singleSite?pinnedSite:failed;
    boolean hasIssue=issue!=null&&!Sites.good(issue)&&!Sites.UNKNOWN.equals(Sites.state(issue));
@@ -153,7 +153,29 @@ public final class ControlWidget extends AppWidgetProvider {
     v.setOnClickPendingIntent(R.id.incident_banner,alertView);
    }
    v.setViewVisibility(R.id.server_card,tab==0&&!singleSite?View.VISIBLE:View.GONE);
-   v.setViewVisibility(R.id.codex_card,tab==1?View.VISIBLE:View.GONE);
+   v.setViewVisibility(R.id.codex_card,tab==1&&!singleProvider?View.VISIBLE:View.GONE);
+   boolean feedOk=Feed.verified(c);
+   StringBuilder aiSummary=new StringBuilder();
+   PendingIntent aiTap=app;
+   if(singleProvider){
+    JSONObject provider=feedOk?ProviderStatus.find(tasks,target):null;
+    aiSummary.append(ProviderStatus.status(provider,now));
+    JSONArray meters=ProviderStatus.visibleMeters(provider,now);
+    if(meters.length()>0&&height>=170){
+     JSONObject first=meters.optJSONObject(0);
+     aiSummary.append(" · ").append(first.optString("label")).append(' ').append(first.optInt("remainingPercent")).append("% left");
+    }
+    aiTap=detail(c,8,ProviderStatus.OPEN,target,null);
+   }else if(feedOk){
+    for(String providerId:ProviderStatus.IDS){
+     JSONObject provider=ProviderStatus.find(tasks,providerId);if(provider==null)continue;
+     if(aiSummary.length()!=0)aiSummary.append(" · ");
+     aiSummary.append(ProviderStatus.label(providerId)).append(' ').append(ProviderStatus.status(provider,now));
+    }
+   }
+   v.setViewVisibility(R.id.provider_status,tab==1&&aiSummary.length()>0&&(singleProvider||!singleAccount&&height>=218)?View.VISIBLE:View.GONE);
+   v.setTextViewText(R.id.provider_status,aiSummary.toString());
+   v.setOnClickPendingIntent(R.id.provider_status,aiTap);
    v.setViewVisibility(R.id.codex_pages,!singleAccount&&pages>1?View.VISIBLE:View.GONE);
    v.setViewVisibility(R.id.codex_none,(singleAccount?pinnedPosition<0:roster.length()==0)?View.VISIBLE:View.GONE);
    v.setTextViewText(R.id.codex_none,singleAccount?"Pinned account unavailable":"No accounts set up");
@@ -166,7 +188,7 @@ public final class ControlWidget extends AppWidgetProvider {
    v.setTextViewText(R.id.server_state,serverState);
    v.setTextViewText(R.id.server_metrics,serverText);
    v.setViewVisibility(R.id.server_metrics,server!=null&&height>=192?View.VISIBLE:View.GONE);
-   v.setViewVisibility(R.id.codex_checked,tab==1&&showBars&&codex!=null?View.VISIBLE:View.GONE);
+   v.setViewVisibility(R.id.codex_checked,tab==1&&!singleProvider&&showBars&&codex!=null?View.VISIBLE:View.GONE);
    boolean anyStale=false;
    for(int i=0;i<2;i++){
     int position=singleAccount?(i==0?pinnedPosition:-1):page*2+i;
@@ -224,7 +246,7 @@ public final class ControlWidget extends AppWidgetProvider {
    v.setOnClickPendingIntent(R.id.work_detail,work);
    v.setOnClickPendingIntent(R.id.dot_card,work);
    PendingIntent headingAction=tab==0?(singleSite?siteDetail(c,pinnedSite,app):failed!=null?siteView:hostIssue?alertView:app):
-    tab==1?(singleAccount&&pinnedPosition>=0?detail(c,3,Monitor.ACCOUNTS,target,null):card):singleNeeds&&needs!=null?needs:work;
+    tab==1?(singleProvider?detail(c,8,ProviderStatus.OPEN,target,null):singleAccount&&pinnedPosition>=0?detail(c,3,Monitor.ACCOUNTS,target,null):card):singleNeeds&&needs!=null?needs:work;
    v.setOnClickPendingIntent(R.id.refresh,refresh);v.setOnClickPendingIntent(R.id.title,headingAction);
    v.setOnClickPendingIntent(R.id.server_card,alert!=null?alertView:app);
    v.setOnClickPendingIntent(R.id.codex_card,singleAccount&&pinnedPosition>=0?detail(c,3,Monitor.ACCOUNTS,target,null):card);v.setOnClickPendingIntent(R.id.details,singleSite?siteDetail(c,pinnedSite,app):failed!=null?siteView:app);

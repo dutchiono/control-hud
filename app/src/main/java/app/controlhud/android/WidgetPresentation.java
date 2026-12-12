@@ -33,6 +33,6 @@ final class WidgetPresentation {
   return null;
  }
  static boolean mode(String key){
-  return Arrays.asList("all","overview","codex","work","site","account","needs").contains(key);
+  return Arrays.asList("all","overview","codex","work","site","account","provider","needs").contains(key);
  }
 }

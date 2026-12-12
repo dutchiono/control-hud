@@ -48,6 +48,7 @@ public final class MainActivity extends Activity {
   String match=i.getStringExtra("detailMatch"),name=i.getStringExtra("detailName");
   if(Monitor.ALERT.equals(i.getAction()))showMatchingAlert(match);
   if(Monitor.ACCOUNTS.equals(i.getAction())&&CodexPairing.validId(match))showAccountUsage(match);
+  if(ProviderStatus.OPEN.equals(i.getAction())&&ProviderStatus.known(match))showProvider(match);
   if(Sites.OPEN.equals(i.getAction())){
    for(JSONObject result:Sites.ordered(Data.snapshot(this),Data.effectiveConfig(this))){
     if(Incident.sameSite(result,match,name)){showSite(result);return;}
@@ -170,6 +171,47 @@ public final class MainActivity extends Activity {
   hudSection("CODEX","");
   if(Data.prefs(this).getBoolean("mostRoom",false))paintMostRoom(page);
   codexSlots(page,false);
+  drawProviders(page);
+ }
+ private void drawProviders(LinearLayout into){
+  gap(into,14);hudSection("OTHER AI PROVIDERS","");
+  for(String id:ProviderStatus.IDS){
+   JSONObject provider=ProviderStatus.current(this,id);
+   String status=ProviderStatus.status(provider,System.currentTimeMillis());
+   hudLine(into,ProviderStatus.label(id)+" · "+status,provider!=null?"Available".equals(status)?MINT:AMBER:MUTED,()->showProvider(id));
+  }
+ }
+ private void showProvider(String id){
+  JSONObject provider=ProviderStatus.current(this,id);long now=System.currentTimeMillis();
+  LinearLayout body=stack();body.setPadding(dp(20),dp(9),dp(20),dp(12));
+  ScrollView scroll=new ScrollView(this);scroll.addView(body);
+  text(body,ProviderStatus.status(provider,now),17,WHITE,true);
+  gap(body,8);
+  if(provider==null){
+   text(body,"Connect your own server and publish a "+ProviderStatus.label(id)+" status report. Control HUD does not sign into this provider.",14,MUTED,false);
+  }else{
+   String source=provider.optString("source"),note=provider.optString("note");
+   text(body,"From your server"+(source.isEmpty()?"":" · "+source)+" · "+Hud.observed(provider),12,MUTED,false);
+   if(!note.isEmpty()){gap(body,5);text(body,note,13,MUTED,false);}
+   if(ProviderStatus.fresh(provider,now)){
+    JSONArray info=Data.arr(provider,"metrics"),meters=ProviderStatus.visibleMeters(provider,now);
+    for(int i=0;i<info.length();i++){
+     JSONObject row=info.optJSONObject(i);if(row!=null){gap(body,6);text(body,row.optString("label")+": "+row.optString("value"),14,WHITE,false);}
+    }
+    for(int i=0;i<meters.length();i++){
+     JSONObject row=meters.optJSONObject(i);if(row==null)continue;
+     gap(body,7);text(body,row.optString("label")+" · "+row.optInt("remainingPercent")+"% left",13,BLUE,true);
+     ProgressBar progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
+     progress.setMax(100);progress.setProgress(row.optInt("remainingPercent"));progress.setProgressTintList(ColorStateList.valueOf(BLUE));body.addView(progress,new LinearLayout.LayoutParams(-1,dp(7)));
+     long reset=WidgetPresentation.at(row,"resetAt");
+     if(reset>now){gap(body,4);text(body,"Resets "+Data.at(reset),12,DIM,false);}
+    }
+    if(info.length()==0&&meters.length()==0){gap(body,7);text(body,"No usage or quota reported. Availability does not imply a quota reading.",12,MUTED,false);}
+   }
+  }
+  AlertDialog.Builder dialog=new AlertDialog.Builder(this).setTitle(ProviderStatus.label(id)).setView(scroll).setNegativeButton("Close",null);
+  if(provider==null&&!Feed.connected(this))dialog.setPositiveButton("Connect server",(d,w)->ownServer());
+  dialog.show();
  }
  private void hudSection(String label,String detail){
   LinearLayout line=row();line.setMinimumHeight(dp(25));page.addView(line);
@@ -591,6 +633,9 @@ public final class MainActivity extends Activity {
   room.setOnCheckedChangeListener((v,on)->{Data.prefs(this).edit().putBoolean("mostRoom",on).apply();ControlWidget.render(this);});
   codexSlots(page,true);
   if(!CodexPairing.configured(this))hudLine(page,"Set up your own Codex bridge",MUTED,()->pick(CONNECTION));
+  gap(page,12);hudSection("CLAUDE / GROK / HERMES","");
+  text(page,"Optional status from your own server. This is separate from Codex sign-in.",12,MUTED,false);
+  if(!connected)hudLine(page,"Connect server for other AI status",MINT,this::ownServer);
   gap(page,12);hudSection("APP","");
   LinearLayout appLine=row();appLine.setMinimumHeight(dp(42));page.addView(appLine);
   String version="Control HUD";

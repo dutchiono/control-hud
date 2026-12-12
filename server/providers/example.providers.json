@@ -1,0 +1,7 @@
+{
+  "providers": [
+    {"id":"claude","label":"Claude","observedAt":"2026-01-01T00:00:00Z","state":"unavailable","note":"No fresh Claude Code sample or API report configured."},
+    {"id":"grok","label":"Grok","observedAt":"2026-01-01T00:00:00Z","state":"unavailable","note":"No Grok API key configured. Consumer plan quota is not exposed by this adapter."},
+    {"id":"hermes","label":"Hermes","observedAt":"2026-01-01T00:00:00Z","state":"unavailable","note":"No local Hermes API health port configured."}
+  ]
+}

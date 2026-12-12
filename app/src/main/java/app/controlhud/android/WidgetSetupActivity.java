@@ -24,7 +24,7 @@ public final class WidgetSetupActivity extends Activity {
   AppWidgetProviderInfo info=manager.getAppWidgetInfo(id);
   if(info==null||!new ComponentName(this,ControlWidget.class).equals(info.provider)){finish();return;}
   ArrayList<Choice> choices=new ArrayList<>();
-  choices.add(new Choice("all","","All tabs"));choices.add(new Choice("overview","","Overview only"));choices.add(new Choice("codex","","Codex"));
+  choices.add(new Choice("all","","All tabs"));choices.add(new Choice("overview","","Overview only"));choices.add(new Choice("codex","","AI providers"));
   choices.add(new Choice("work","","Work"));choices.add(new Choice("needs","","Needs You"));
   for(JSONObject site:Sites.ordered(Data.snapshot(this),Data.effectiveConfig(this)))
    choices.add(new Choice("site",site.optString("url"),"Site: "+site.optString("name")));
@@ -34,6 +34,7 @@ public final class WidgetSetupActivity extends Activity {
    String slot=account.optString("slot");if(!CodexPairing.validId(slot))continue;
    choices.add(new Choice("account",slot,"Codex: "+Hud.name(this,slot,CodexPairing.meter(this,codex,slot),i+1)));
   }
+  for(String idValue:ProviderStatus.IDS)choices.add(new Choice("provider",idValue,"AI: "+ProviderStatus.label(idValue)));
   SharedPreferences prefs=Data.prefs(this);
   String mode=prefs.getString(pref(id,"Mode"),"all"),key=prefs.getString(pref(id,"Key"),"");
   LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(dp(18),dp(18),dp(18),dp(18));
@@ -48,7 +49,7 @@ public final class WidgetSetupActivity extends Activity {
   save.setOnClickListener(v->{
    int picked=list.getCheckedItemPosition();if(picked<0||picked>=choices.size())return;
    Choice choice=choices.get(picked);
-   int tab="codex".equals(choice.mode)||"account".equals(choice.mode)?1:"work".equals(choice.mode)||"needs".equals(choice.mode)?2:0;
+   int tab="codex".equals(choice.mode)||"account".equals(choice.mode)||"provider".equals(choice.mode)?1:"work".equals(choice.mode)||"needs".equals(choice.mode)?2:0;
    prefs.edit().putString(pref(id,"Mode"),choice.mode).putString(pref(id,"Key"),choice.key).putInt("widgetTab"+id,tab).apply();
    ControlWidget.render(this);RefreshJob.request(this,false);setResult(RESULT_OK,result);finish();
   });setContentView(body);
