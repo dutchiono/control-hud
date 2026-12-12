@@ -65,3 +65,7 @@ Tap **Connect**, request a code, and enter it only on the exact official OpenAI 
 ## Optional Claude, Grok and Hermes adapters
 
 See [provider setup and exact capabilities](providers/README.md). Each adapter is explicitly enabled on your host. Publish its output to a separate private file and set CONTROL_HUD_PROVIDER_FILE in the feed service. Provider observations keep their own timestamps and never refresh the date on old Work tasks.
+
+## Quick connection
+
+Use [the two-command setup guide](SETUP.md) to create a private import file and loopback feed. You can use a trusted existing HTTPS proxy, a dedicated Caddy hostname, or [Gateway](GATEWAY.md). If your HTTPS feed already works, enter its address and token manually in the app.

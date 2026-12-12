@@ -47,6 +47,18 @@ final class Feed {
    return Math.abs(System.currentTimeMillis()-observed)<=Tasks.STALE_MS?o:null;
   }catch(Exception e){return null;}
  }
+ static void probe(String origin,String token)throws Exception {
+  HttpURLConnection http=Data.connection(Endpoint.origin(origin)+TASK_PATH);
+  http.setRequestProperty("Accept","application/json");
+  http.setRequestProperty("Authorization","Bearer "+Endpoint.credential(token));
+  try{
+   int status=http.getResponseCode();
+   if(status==401||status==403)throw new java.io.IOException("That server did not accept the feed token.");
+   if(status>=300&&status<400)throw new java.io.IOException("The feed redirected. Enter its final HTTPS address.");
+   if(status!=200)throw new java.io.IOException("The feed returned HTTP "+status+".");
+   Tasks.parse(Data.read(http.getInputStream(),32768),true);
+  }finally{http.disconnect();}
+ }
  static void fetchTasks(Context c){
   String key=token(c),host=endpoint(c);if(key.isEmpty()||host.isEmpty())return;
   HttpURLConnection http=null;String state="Offline or unavailable";

@@ -30,3 +30,5 @@ Provider setup: [Claude, Grok and Hermes host-side adapters](server/providers/RE
 
 ### Send an incident to an agent
 Open an incident and choose **Send to agent**. Review the private-data-filtered prompt, then use Android’s app chooser. No clipboard or automatic message send is required. Receiving apps decide whether they accept the text and which chat they open; the widget does not guess or force a chat. **Copy details** and **Open site** remain available.
+
+Quick connection: use [the setup-file generator or manual self-hosting guide](server/SETUP.md). Public sites and repos still need no setup.

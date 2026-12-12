@@ -590,6 +590,17 @@ public final class MainActivity extends Activity {
   box.addView(e,new LinearLayout.LayoutParams(-1,-2));return e;
  }
  private void ownServer(){
+  new AlertDialog.Builder(this).setTitle("Connect your server")
+   .setItems(new String[]{"Import setup file (fastest)","Enter address and token","See hosting options"},
+    (d,which)->{if(which==0)pick(CONNECTION);else if(which==1)manualServer();else showSetupOptions();})
+   .setNegativeButton("Not now",null).show();
+ }
+ private void showSetupOptions(){
+  new AlertDialog.Builder(this).setTitle("No server required")
+   .setMessage("Add public websites or GitHub repositories to your watchlist without a server. For private readings, use your own HTTPS feed. Gateway is optional.")
+   .setNegativeButton("Close",null).setPositiveButton("Self-hosting guide",(d,w)->link("https://github.com/dutchiono/control-hud/blob/main/server/README.md")).show();
+ }
+ private void manualServer(){
   LinearLayout box=stack();box.setPadding(dp(18),0,dp(18),0);
   EditText host=input(box,"https://hud.example.org",false),secret=input(box,"Private feed token",true);
   host.setText(Feed.endpoint(this));
@@ -597,10 +608,45 @@ public final class MainActivity extends Activity {
   d.setOnShowListener(x->{
    if(d.getWindow()!=null)d.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
    d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
-    try{Feed.configure(this,Endpoint.origin(host.getText().toString()),Endpoint.credential(secret.getText().toString().trim()));secret.setText("");d.dismiss();draw(true);}
+    try{ConnectionSetup config=ConnectionSetup.manual(host.getText().toString(),secret.getText().toString().trim());secret.setText("");d.dismiss();trySetup(config);}
     catch(JSONException e){secret.setError(e.getMessage());}
    });
   });d.show();
+ }
+ private void reviewSetup(ConnectionSetup setup){
+  new AlertDialog.Builder(this).setTitle("Review connection")
+   .setMessage(setup.description()).setNegativeButton("Cancel",null)
+   .setPositiveButton("Connect",(d,w)->trySetup(setup)).show();
+ }
+ private void trySetup(ConnectionSetup setup){
+  if(!setup.hasFeed()){saveSetup(setup);return;}
+  message("Checking your server…");
+  Data.NET.submit(()->{
+   String issue="";
+   try{Feed.probe(setup.feedOrigin,setup.feedToken);}
+   catch(java.net.UnknownHostException e){issue="Could not find that server. Check the hostname.";}
+   catch(java.net.SocketTimeoutException e){issue="The server did not reply in time.";}
+   catch(javax.net.ssl.SSLException e){issue="Android could not verify the server’s HTTPS certificate.";}
+   catch(java.net.ConnectException e){issue="Could not reach the server.";}
+   catch(JSONException e){issue="The server did not return a valid Control HUD feed.";}
+   catch(java.io.IOException e){String m=e.getMessage();issue=m!=null&&(m.startsWith("The feed")||m.startsWith("That server"))?m:"Could not read the server’s feed.";}
+   catch(Exception ignored){issue="Could not check the server’s feed.";}
+   final String failure=issue;
+   runOnUiThread(()->{if(isFinishing()||isDestroyed())return;
+    if(failure.isEmpty())saveSetup(setup);else new AlertDialog.Builder(this).setTitle("Server not connected")
+     .setMessage(failure+" Your existing setup hasn’t changed.").setPositiveButton("OK",null).show();
+   });
+  });
+ }
+ private void saveSetup(ConnectionSetup setup){
+  try{
+   if(setup.hasCodex())CodexPairing.configure(this,setup.codex());
+   if(setup.hasFeed())Feed.configure(this,setup.feedOrigin,setup.feedToken);
+   switchTab(3);
+   if(setup.hasCodex())CodexPairing.poll(this,this::pairingChanged);
+   if(setup.hasFeed())message(setup.hasCodex()?"Server verified. Connect your Codex accounts when ready.":"Server verified. Your widget will sync.");
+   else message("Codex pairing ready. Choose an account to connect.");
+  }catch(Exception e){message("Android couldn’t save all of the connection settings.");}
  }
  private void addTarget(boolean website){
   LinearLayout box=stack();box.setPadding(dp(18),0,dp(18),0);
@@ -633,7 +679,8 @@ public final class MainActivity extends Activity {
   if(connected){gap(copy,4);text(copy,host==null?"Waiting for a server check":Hud.observed(host)+(Monitor.stale(host)?" · stale":""),12,MUTED,false);}
   if(connected)compactAction(serverLine,"Refresh",()->{RefreshJob.request(this,true);message("Refresh requested.");});
   else compactAction(serverLine,"Connect",this::ownServer);
-  if(connected)hudLine(page,"Disconnect server",MUTED,this::disconnectServer);
+  if(connected){hudLine(page,"Change server connection",MUTED,this::ownServer);hudLine(page,"Disconnect server",MUTED,this::disconnectServer);}
+  else text(page,"Optional. Public sites and repos work without a server.",12,MUTED,false);
   hudSection("WATCHLIST","");
   hudLine(page,"Add a website",MINT,()->addTarget(true));
   hudLine(page,"Add a GitHub repository",MINT,()->addTarget(false));
@@ -665,18 +712,7 @@ public final class MainActivity extends Activity {
   try{
    String text=Data.read(getContentResolver().openInputStream(value.getData()),32768);
    if(request==CONNECTION){
-    JSONTokener parser=new JSONTokener(text);Object parsedSetup=parser.nextValue();
-    if(!(parsedSetup instanceof JSONObject)||parser.nextClean()!=0)throw new JSONException("Invalid private setup.");
-    JSONObject setup=(JSONObject)parsedSetup;
-    if(!Integer.valueOf(1).equals(setup.opt("version")))throw new JSONException("Expected v1 setup.");
-    boolean pairing=setup.has("codexPairingOrigin")||setup.has("codexPairingToken")||setup.has("codexStatusToken");
-    String feed=setup.has("feedToken")?Feed.validateToken(setup.opt("feedToken")):null;
-    if(!pairing&&feed==null)throw new JSONException("No setup data.");
-    if(feed!=null)Endpoint.origin(Tasks.field(setup,"feedOrigin",180,true));
-    if(pairing)CodexPairing.configure(this,setup);
-    if(feed!=null)Feed.configure(this,Endpoint.origin(Tasks.field(setup,"feedOrigin",180,true)),feed);
-    switchTab(3);if(pairing)CodexPairing.poll(this,this::pairingChanged);
-    message(pairing?"Codex pairing ready. Choose which account to connect.":"Private feed connected.");return;
+    reviewSetup(ConnectionSetup.parse(text));return;
    }
    if(request==SNAPSHOT){
     JSONObject next=Tasks.parse(text);
