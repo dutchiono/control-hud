@@ -46,12 +46,12 @@ public final class MainActivity extends Activity {
  @Override protected void onNewIntent(Intent i){super.onNewIntent(i);setIntent(i);tab=route(i);needsTask=needsFrom(i);draw(false);openDetails(i);}
  private void openDetails(Intent i){
   String match=i.getStringExtra("detailMatch"),name=i.getStringExtra("detailName");
-  if(Monitor.ALERT.equals(i.getAction()))showMatchingAlert(match);
+  if(Monitor.ALERT.equals(i.getAction()))showMatchingAlert(match,i.getBooleanExtra(AgentHandoff.PREVIEW,false));
   if(Monitor.ACCOUNTS.equals(i.getAction())&&CodexPairing.validId(match))showAccountUsage(match);
   if(ProviderStatus.OPEN.equals(i.getAction())&&ProviderStatus.known(match))showProvider(match);
   if(Sites.OPEN.equals(i.getAction())){
    for(JSONObject result:Sites.ordered(Data.snapshot(this),Data.effectiveConfig(this))){
-    if(Incident.sameSite(result,match,name)){showSite(result);return;}
+    if(Incident.sameSite(result,match,name)){showSite(result,i.getBooleanExtra(AgentHandoff.PREVIEW,false));return;}
    }
    message("That website is no longer in the latest watchlist.");
   }
@@ -353,7 +353,8 @@ public final class MainActivity extends Activity {
   container.setContentDescription(result.optString("name")+", "+state+", "+Sites.detail(result));
   action(container,BG,0,7,()->showSite(result));
  }
- private void showSite(JSONObject result){
+ private void showSite(JSONObject result){showSite(result,false);}
+ private void showSite(JSONObject result,boolean preview){
   JSONObject snap=Data.snapshot(this);long checked=snap.optLong("checked");String url=result.optString("url");
   long now=System.currentTimeMillis();JSONObject history=IncidentTimeline.entry(snap,result);
   long first=history.optLong("firstFailed"),last=history.optLong("lastSuccess");
@@ -368,7 +369,7 @@ public final class MainActivity extends Activity {
    String note=site.optString("note");if(!note.isEmpty())observation+="\n"+note;break;
   }}
   issueDialog(result.optString("name"),Sites.state(result)+" · "+Sites.detail(result)+"\n\n"+observation,
-   Incident.site(result,checked),url,()->{RefreshJob.request(this,true);message("Website check requested.");});
+   Incident.site(result,checked),url,()->{RefreshJob.request(this,true);message("Website check requested.");},preview);
  }
  private static boolean samePublicSite(String a,String b){
   try{
@@ -378,23 +379,33 @@ public final class MainActivity extends Activity {
    return left.equals(right);
   }catch(Exception e){return false;}
  }
- private void issueDialog(String title,String detail,String report,String url,Runnable retry){
+ private void issueDialog(String title,String detail,String report,String url,Runnable retry,boolean preview){
+  if(preview){reviewAgentPrompt(report);return;}
   LinearLayout body=stack();body.setPadding(dp(20),dp(9),dp(20),dp(10));
   text(body,detail,14,WHITE,false);gap(body,12);
-  text(body,"Copy the report or choose an app to share it.",12,MUTED,false);
+  text(body,"Review a short incident prompt, then choose an app to open it.",12,MUTED,false);
   AlertDialog dialog=new AlertDialog.Builder(this).setTitle(title).setView(body).setNegativeButton("Close",null).create();
-  button(body,"Copy incident",true,()->{
+  if(!AgentHandoff.prompt(report).isEmpty())button(body,"Send to agent",true,()->{dialog.dismiss();reviewAgentPrompt(report);});
+  button(body,"Copy details",false,()->{
    getSystemService(android.content.ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Control HUD incident",report));
-   message("Incident copied.");
-  });
-  button(body,"Share details…",false,()->{
-   Intent share=new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,report);
-   try{startActivity(Intent.createChooser(share,"Share issue details"));}
-   catch(ActivityNotFoundException ignored){message("No sharing app is available.");}
+   message("Incident details copied.");
   });
   if(url!=null&&!url.isEmpty())button(body,"Open site",false,()->link(url));
   if(retry!=null)button(body,"Retry check",false,retry);
   dialog.show();
+ }
+ private void reviewAgentPrompt(String report){
+  String prompt=AgentHandoff.prompt(report);
+  if(prompt.isEmpty()){message("No safe incident prompt is available.");return;}
+  ScrollView scrollView=new ScrollView(this);LinearLayout body=stack();body.setPadding(dp(20),dp(12),dp(20),dp(10));
+  scrollView.addView(body);
+  text(body,prompt,14,WHITE,false);gap(body,13);
+  text(body,"Choose an app that accepts shared text. It decides where the draft opens; review it there before sending.",12,MUTED,false);
+  new AlertDialog.Builder(this).setTitle("Review agent prompt").setView(scrollView)
+   .setNegativeButton("Cancel",null).setPositiveButton("Choose app",(dialog,which)->{
+    try{startActivity(Intent.createChooser(AgentHandoff.send(prompt),"Send to agent"));}
+    catch(ActivityNotFoundException ignored){message("No app accepts this prompt. You can copy the details instead.");}
+   }).show();
  }
  private void codexSlots(LinearLayout into,boolean settings){
   boolean configured=CodexPairing.configured(this);
@@ -538,20 +549,21 @@ public final class MainActivity extends Activity {
    .setMessage("Control HUD will stop collecting usage for this slot. Your ChatGPT account is not deleted or signed out elsewhere.")
    .setNegativeButton("Cancel",null).setPositiveButton("Disconnect",(d,w)->CodexPairing.request(this,index,"DELETE",this::pairingChanged)).show();
  }
- private void showMatchingAlert(String match){
+ private void showMatchingAlert(String match,boolean preview){
   JSONObject server=Monitor.config(Tasks.load(this),"server");
   JSONArray alerts=server==null?new JSONArray():Data.arr(server,"alerts");
   for(int i=0;i<alerts.length();i++){
    JSONObject alert=alerts.optJSONObject(i);
-   if(match!=null&&match.equals(Incident.key(alert))){showAlert(alert);return;}
+   if(match!=null&&match.equals(Incident.key(alert))){showAlert(alert,preview);return;}
   }
   message("That server alert is no longer in the latest health check.");
  }
- private void showAlert(JSONObject alert){
+ private void showAlert(JSONObject alert){showAlert(alert,false);}
+ private void showAlert(JSONObject alert,boolean preview){
   String title=alert.optString("title"),summary=alert.optString("summary"),url=alert.optString("url");
   String at=alert.optString("observedAt");
   String detail=at.isEmpty()?summary:summary+"\n\nObserved "+Data.at(java.time.Instant.parse(at).toEpochMilli());
-  issueDialog(title,detail,Incident.host(alert),url,()->{RefreshJob.request(this,true);message("Server refresh requested.");});
+  issueDialog(title,detail,Incident.host(alert),url,()->{RefreshJob.request(this,true);message("Server refresh requested.");},preview);
  }
  private void listings(String title,String key,JSONObject data){
   LinearLayout c=card(page);text(c,title,18,WHITE,true);

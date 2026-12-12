@@ -57,6 +57,13 @@ public final class ControlWidget extends AppWidgetProvider {
  private static String quotaCountdown(JSONObject reading,String caption,long now){
   String reset=WidgetPresentation.reset(reading,now);return reset.isEmpty()?"":caption+" "+reset;
  }
+ private static PendingIntent agent(Context c,String action,String match,String name){
+  String id=java.util.UUID.nameUUIDFromBytes((action+"\n"+match+"\n"+name).getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
+  Intent i=new Intent(c,MainActivity.class).setAction(action).putExtra("detailMatch",match).putExtra("detailName",name)
+   .putExtra(AgentHandoff.PREVIEW,true).setData(android.net.Uri.parse("controlhud://agent-review/"+id))
+   .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
+  return PendingIntent.getActivity(c,10,i,PendingIntent.FLAG_IMMUTABLE);
+ }
  private static PendingIntent detail(Context c,int request,String action,String match,String name){
   String fingerprint=java.util.UUID.nameUUIDFromBytes((action+"\n"+match+"\n"+name).getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
   Intent i=new Intent(c,MainActivity.class).setAction(action).putExtra("detailMatch",match).putExtra("detailName",name)
@@ -144,11 +151,14 @@ public final class ControlWidget extends AppWidgetProvider {
    boolean hasIssue=issue!=null&&!Sites.good(issue)&&!Sites.UNKNOWN.equals(Sites.state(issue));
    boolean hostIssue=!singleSite&&!hasIssue&&alert!=null;
    v.setViewVisibility(R.id.incident_banner,tab==0&&(hasIssue||hostIssue)?View.VISIBLE:View.GONE);
+   v.setViewVisibility(R.id.incident_agent,tab==0&&height>=190&&(hasIssue||hostIssue)?View.VISIBLE:View.GONE);
    if(hasIssue){
+    v.setOnClickPendingIntent(R.id.incident_agent,agent(c,Sites.OPEN,issue.optString("url"),issue.optString("name")));
     String age=singleSite?IncidentTimeline.age(watch,issue,now):incidentAge;
     v.setTextViewText(R.id.incident_banner,issue.optString("name")+" · "+Sites.brief(issue)+(age.isEmpty()?"":" · "+age));
     v.setOnClickPendingIntent(R.id.incident_banner,siteDetail(c,issue,app));
    }else if(hostIssue){
+    v.setOnClickPendingIntent(R.id.incident_agent,agent(c,Monitor.ALERT,Incident.key(alert),null));
     v.setTextViewText(R.id.incident_banner,"Host · "+alert.optString("title"));
     v.setOnClickPendingIntent(R.id.incident_banner,alertView);
    }

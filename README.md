@@ -27,3 +27,6 @@ Tests: compile the Java host tests against the compiled classes and Android API 
 Feed and Codex scopes use different random bearer tokens. Use only your own trusted HTTPS origin. The app stores tokens using Android Keystore AES-GCM and disables Android backup. The phone sends tokens in HTTP Authorization headers, only to that scope's configured origin on fixed paths. Authenticated requests do not follow redirects. Do not commit or publish setup JSON files, dashboard snapshots, or provisioning tokens. The launcher uses local aliases or generic account labels; account emails, when available, are only shown in the app's account settings.
 
 Provider setup: [Claude, Grok and Hermes host-side adapters](server/providers/README.md).
+
+### Send an incident to an agent
+Open an incident and choose **Send to agent**. Review the private-data-filtered prompt, then use Android’s app chooser. No clipboard or automatic message send is required. Receiving apps decide whether they accept the text and which chat they open; the widget does not guess or force a chat. **Copy details** and **Open site** remain available.
