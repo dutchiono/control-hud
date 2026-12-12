@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+: "${ANDROID_SDK_ROOT:=${ANDROID_HOME:-}}"
+: "${ANDROID_SDK_ROOT:?Set ANDROID_SDK_ROOT to an Android SDK with Platform 35 and Build Tools 35.0.0}"
+bt="$ANDROID_SDK_ROOT/build-tools/35.0.0"
+plat="$ANDROID_SDK_ROOT/platforms/android-35/android.jar"
+test -f "$plat"
+mkdir -p build/{classes,dex,generated}
+"$bt/aapt2" compile --dir app/src/main/res -o build/res.zip
+"$bt/aapt2" link -I "$plat" --manifest app/src/main/AndroidManifest.xml --java build/generated -A app/src/main/assets -o build/resources.apk build/res.zip
+find app/src/main/java build/generated -name '*.java' -print > build/sources.txt
+javac -source 8 -target 8 -Xlint:-options -cp "$plat" -d build/classes @build/sources.txt
+jar cf build/classes.jar -C build/classes .
+"$bt/d8" --min-api 26 --lib "$plat" --output build/dex build/classes.jar
+cp build/resources.apk build/unsigned.apk
+(cd build/dex && zip -q ../unsigned.apk classes.dex)
+"$bt/zipalign" -f 4 build/unsigned.apk build/aligned.apk
+if [[ ! -f build/local-test.p12 ]]; then
+ keytool -genkeypair -storetype PKCS12 -keystore build/local-test.p12 -storepass android -alias controlhud-debug -keyalg RSA -keysize 2048 -validity 3650 -dname 'CN=Control HUD Development'
+fi
+"$bt/apksigner" sign --ks build/local-test.p12 --ks-pass pass:android --out build/control-hud-debug.apk build/aligned.apk
+"$bt/apksigner" verify --verbose build/control-hud-debug.apk

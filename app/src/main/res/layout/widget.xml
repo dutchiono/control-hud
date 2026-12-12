@@ -1,0 +1,72 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:padding="10dp" android:background="@drawable/widget_bg">
+<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+<LinearLayout android:id="@+id/title" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:padding="0dp" >
+<TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:textSize="17sp" android:textColor="#ECF2F9" android:maxLines="1" android:ellipsize="end" android:text="Control HUD" android:textStyle="bold"/>
+<TextView android:id="@+id/quick_check" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:textSize="10sp" android:textColor="#A3B1C3" android:maxLines="1" android:ellipsize="end" />
+</LinearLayout>
+<TextView android:id="@+id/configure" android:layout_width="32dp" android:layout_height="40dp" android:gravity="center" android:text="⚙" android:textSize="18sp" android:textColor="#A3B1C3" android:contentDescription="Choose widget view"/>
+<TextView android:id="@+id/refresh" android:layout_width="43dp" android:layout_height="40dp" android:gravity="center" android:text="↻" android:textSize="22sp" android:textColor="#94F7CB" android:contentDescription="Refresh Control HUD" />
+</LinearLayout>
+<LinearLayout android:id="@+id/widget_tabs" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginBottom="5dp">
+<TextView android:id="@+id/tab_0" android:layout_width="0dp" android:layout_height="31dp" android:layout_weight="1" android:gravity="center" android:text="Overview" android:textSize="10sp" android:textStyle="bold" android:includeFontPadding="false" android:layout_marginEnd="3dp"/>
+<TextView android:id="@+id/tab_1" android:layout_width="0dp" android:layout_height="31dp" android:layout_weight="1" android:gravity="center" android:text="Codex" android:textSize="10sp" android:textStyle="bold" android:includeFontPadding="false" android:layout_marginEnd="3dp"/>
+<TextView android:id="@+id/tab_2" android:layout_width="0dp" android:layout_height="31dp" android:layout_weight="1" android:gravity="center" android:text="Work" android:textSize="10sp" android:textStyle="bold" android:includeFontPadding="false" android:layout_marginEnd="3dp"/>
+</LinearLayout>
+<TextView android:id="@+id/incident_banner" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="27dp" android:gravity="center_vertical" android:paddingHorizontal="6dp" android:textColor="#FFC784" android:textSize="11sp" android:maxLines="2" android:ellipsize="end" android:background="@drawable/widget_tile" android:layout_marginBottom="4dp"/>
+<LinearLayout android:id="@+id/server_card" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="7dp" android:background="@drawable/widget_tile">
+<TextView android:id="@+id/server_state" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:textSize="10sp" android:textColor="#94F7CB" android:maxLines="1" android:ellipsize="end" android:textStyle="bold"/>
+<TextView android:id="@+id/server_metrics" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:textSize="11sp" android:textColor="#ECF2F9" android:maxLines="3" android:ellipsize="end" android:layout_marginTop="3dp"/>
+</LinearLayout>
+<LinearLayout android:id="@+id/codex_card" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="0dp" android:layout_marginTop="5dp">
+<TextView android:id="@+id/codex_room" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="11sp" android:textColor="#94F7CB" android:maxLines="2" android:ellipsize="end" android:layout_marginBottom="4dp"/>
+<LinearLayout android:id="@+id/codex_pages" android:layout_width="match_parent" android:layout_height="28dp" android:orientation="horizontal" android:gravity="center_vertical">
+<TextView android:id="@+id/codex_prev" android:layout_width="38dp" android:layout_height="match_parent" android:text="‹" android:gravity="center" android:textSize="18sp" android:textColor="#A2BEFF" android:contentDescription="Previous accounts"/>
+<TextView android:id="@+id/codex_page" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:textSize="10sp" android:textColor="#A3B1C3"/>
+<TextView android:id="@+id/codex_next" android:layout_width="38dp" android:layout_height="match_parent" android:text="›" android:gravity="center" android:textSize="18sp" android:textColor="#A2BEFF" android:contentDescription="Next accounts"/>
+</LinearLayout>
+<TextView android:id="@+id/codex_none" android:layout_width="match_parent" android:layout_height="33dp" android:gravity="center_vertical" android:textColor="#A3B1C3" android:textSize="12sp" android:text="No accounts set up"/>
+<LinearLayout android:id="@+id/codex_slot_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="6dp" android:background="@drawable/widget_tile" android:layout_marginBottom="4dp">
+<TextView android:id="@+id/account_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:textSize="12sp" android:textColor="#ECF2F9" android:maxLines="1" android:ellipsize="end" android:textStyle="bold"/>
+<TextView android:id="@+id/compact_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:textSize="10sp" android:textColor="#A3B1C3" android:maxLines="1" android:ellipsize="end" android:layout_marginTop="3dp"/>
+<TextView android:id="@+id/reset_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="10sp" android:textColor="#A3B1C3" android:singleLine="true" android:ellipsize="end" android:layout_marginTop="3dp"/>
+<LinearLayout android:id="@+id/windows_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginTop="4dp">
+<LinearLayout android:id="@+id/window_0_0" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:padding="0dp" >
+<TextView android:id="@+id/label_0_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:textSize="10sp" android:textColor="#A2BEFF" android:maxLines="1" android:ellipsize="end" />
+<ProgressBar android:id="@+id/bar_0_0" style="?android:attr/progressBarStyleHorizontal" android:layout_width="match_parent" android:layout_height="5dp" android:layout_marginTop="3dp" android:max="100" android:indeterminate="false" android:progressTint="#94F7CB" android:progressBackgroundTint="#344459" />
+</LinearLayout>
+<LinearLayout android:id="@+id/window_0_1" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:padding="0dp" android:layout_marginStart="6dp">
+<TextView android:id="@+id/label_0_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:textSize="10sp" android:textColor="#A2BEFF" android:maxLines="1" android:ellipsize="end" />
+<ProgressBar android:id="@+id/bar_0_1" style="?android:attr/progressBarStyleHorizontal" android:layout_width="match_parent" android:layout_height="5dp" android:layout_marginTop="3dp" android:max="100" android:indeterminate="false" android:progressTint="#94F7CB" android:progressBackgroundTint="#344459" />
+</LinearLayout>
+</LinearLayout>
+</LinearLayout>
+<LinearLayout android:id="@+id/codex_slot_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="6dp" android:background="@drawable/widget_tile" android:layout_marginBottom="4dp">
+<TextView android:id="@+id/account_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:textSize="12sp" android:textColor="#ECF2F9" android:maxLines="1" android:ellipsize="end" android:textStyle="bold"/>
+<TextView android:id="@+id/compact_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:textSize="10sp" android:textColor="#A3B1C3" android:maxLines="1" android:ellipsize="end" android:layout_marginTop="3dp"/>
+<TextView android:id="@+id/reset_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="10sp" android:textColor="#A3B1C3" android:singleLine="true" android:ellipsize="end" android:layout_marginTop="3dp"/>
+<LinearLayout android:id="@+id/windows_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginTop="4dp">
+<LinearLayout android:id="@+id/window_1_0" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:padding="0dp" >
+<TextView android:id="@+id/label_1_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:textSize="10sp" android:textColor="#A2BEFF" android:maxLines="1" android:ellipsize="end" />
+<ProgressBar android:id="@+id/bar_1_0" style="?android:attr/progressBarStyleHorizontal" android:layout_width="match_parent" android:layout_height="5dp" android:layout_marginTop="3dp" android:max="100" android:indeterminate="false" android:progressTint="#94F7CB" android:progressBackgroundTint="#344459" />
+</LinearLayout>
+<LinearLayout android:id="@+id/window_1_1" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:padding="0dp" android:layout_marginStart="6dp">
+<TextView android:id="@+id/label_1_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:textSize="10sp" android:textColor="#A2BEFF" android:maxLines="1" android:ellipsize="end" />
+<ProgressBar android:id="@+id/bar_1_1" style="?android:attr/progressBarStyleHorizontal" android:layout_width="match_parent" android:layout_height="5dp" android:layout_marginTop="3dp" android:max="100" android:indeterminate="false" android:progressTint="#94F7CB" android:progressBackgroundTint="#344459" />
+</LinearLayout>
+</LinearLayout>
+</LinearLayout>
+</LinearLayout>
+<TextView android:id="@+id/codex_checked" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:textSize="10sp" android:textColor="#A3B1C3" android:maxLines="1" android:ellipsize="end" />
+<LinearLayout android:id="@+id/dot_card" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="5dp" android:layout_marginTop="4dp" android:background="@drawable/widget_tile">
+<TextView android:id="@+id/dot_glance" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:textColor="#94F7CB" android:textSize="11sp" android:maxLines="1" android:ellipsize="end"/>
+<TextView android:id="@+id/dot_active" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:textColor="#A3B1C3" android:textSize="10sp" android:maxLines="1" android:ellipsize="end" android:layout_marginTop="3dp"/>
+</LinearLayout>
+<LinearLayout android:id="@+id/work_detail" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="5dp">
+<TextView android:id="@+id/needs_action" android:layout_width="match_parent" android:layout_height="34dp" android:gravity="center_vertical" android:includeFontPadding="false" android:textColor="#FFC784" android:textSize="13sp" android:textStyle="bold" android:text="Needs you ›" android:visibility="gone"/>
+<TextView android:id="@+id/work_status" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:textColor="#A3B1C3" android:textSize="11sp" android:maxLines="3" android:ellipsize="end"/>
+<TextView android:id="@+id/work_titles" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:textColor="#ECF2F9" android:textSize="11sp" android:maxLines="5" android:ellipsize="end" android:layout_marginTop="5dp"/>
+</LinearLayout>
+<LinearLayout android:id="@+id/details" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="6dp" android:layout_marginTop="5dp">
+<TextView android:id="@+id/site_rows" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:textSize="11sp" android:textColor="#A3B1C3" android:maxLines="5" android:ellipsize="end" />
+</LinearLayout>
+</LinearLayout>

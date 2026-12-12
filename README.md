@@ -2,6 +2,8 @@
 
 A home-screen dashboard for websites, servers, GitHub repositories and optional Codex quotas. This community edition starts empty and has no default server, accounts, credentials, project list, or automatic updater. Package: `app.controlhud.android`, Android 8.0+.
 
+Download the signed installable edition from the [Control HUD page](https://miono.live/control-hud/). No connection to that site is required to use the app.
+
 ## First run
 
 1. Install a trusted build. Open **Control HUD → Settings → Add a website** or **Add a GitHub repository**. Use an HTTPS address or a public GitHub `owner/repository`. Your list stays on this phone; no account is needed.
