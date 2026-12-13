@@ -10,11 +10,14 @@ export function canonicalOrigin(raw) {
     throw new Error('Provide a bare HTTPS origin, without a path, login, query or fragment.');
   }
   const url = new URL(raw);
-  if (!url.hostname || url.username || url.password || url.pathname !== '/' ||
+  // The Android pairing file parser accepts a dotted ASCII host and a 180-character origin.
+  const dottedHost = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+  if (!dottedHost.test(url.hostname) || url.port === '0' || url.origin.length > 180 ||
+      url.username || url.password || url.pathname !== '/' ||
       url.search || url.hash || url.hostname.endsWith('.') ||
       url.hostname === 'localhost' || url.hostname.endsWith('.localhost') ||
-      url.hostname === '127.0.0.1' || url.hostname === '[::1]') {
-    throw new Error('Use the trusted HTTPS hostname reachable from your phone, not localhost.');
+      url.hostname.startsWith('127.')) {
+    throw new Error('Use a trusted dotted HTTPS hostname reachable from your phone, up to 180 characters, with a valid port.');
   }
   return url.origin;
 }
