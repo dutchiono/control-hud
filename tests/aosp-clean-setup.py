@@ -67,7 +67,8 @@ def screen():
         return []
 
 def visible(node, options):
-    return node.get("text", "") in options or node.get("content-desc", "") in options
+    expected = {name.casefold() for name in options}
+    return any(node.get(key, "").casefold() in expected for key in ("text", "content-desc"))
 
 def wait_screen(*options, timeout=30):
     until = time.monotonic() + timeout
