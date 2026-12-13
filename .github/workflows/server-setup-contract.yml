@@ -1,0 +1,23 @@
+name: Headless server setup contract
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'server/setup.mjs'
+      - 'server/setup.test.mjs'
+      - 'server/feed.mjs'
+      - '.github/workflows/server-setup-contract.yml'
+permissions:
+  contents: read
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Check the generated token against a loopback-only test feed
+        run: |
+          node -e 'if (+process.versions.node.split(".")[0] < 22) process.exit(1)'
+          node --test server/setup.test.mjs

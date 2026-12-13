@@ -10,8 +10,11 @@ import {canonicalOrigin,setup} from './setup.mjs';
 
 test('requires a usable HTTPS origin and normalizes it',()=>{
   assert.equal(canonicalOrigin('https://Hud.EXAMPLE.org:443/'),'https://hud.example.org');
+  assert.equal(canonicalOrigin('https://hud.example.org:9443/'),'https://hud.example.org:9443');
+  const longHost=['a'.repeat(62),'b'.repeat(62),'c'.repeat(62),'example'].join('.');
   for(const bad of ['http://hud.example.org','https://user@hud.example.org','https://hud.example.org/route',
-    'https://hud.example.org?','https://hud.example.org/#','https://localhost','https://127.0.0.1','https://[::1]']) {
+    'https://hud.example.org?','https://hud.example.org/#','https://localhost','https://127.0.0.1','https://127.0.0.2',
+    'https://hud','https://[2001:db8::1]','https://hud.example.org:0','https://'+longHost]) {
     assert.throws(()=>canonicalOrigin(bad));
   }
 });
