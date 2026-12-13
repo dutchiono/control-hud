@@ -13,7 +13,8 @@ const iso = s => typeof s==='string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{
 async function providersFrom(file){
   let fd;
   try{
-    fd=await open(file,constants.O_RDONLY|constants.O_NOFOLLOW);
+    // Reject incompatible file types after opening without waiting on them.
+    fd=await open(file,constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK);
     if(!(await fd.stat()).isFile())return null;
     const b=Buffer.alloc(8193);
     const {bytesRead}=await fd.read(b,0,b.length,0);

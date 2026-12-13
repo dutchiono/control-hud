@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { mkdtemp, writeFile, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { feedHandler } from './feed.mjs';
@@ -43,5 +43,10 @@ test('separate provider data is private, bounded, and does not refresh work',asy
   const bad=await(await fetch(base,{headers})).json();
   assert.equal(bad.providers,undefined);
   assert.deepEqual(bad.tasks,[]);
+  await rm(providerFile);
+  await mkdir(providerFile, {mode:0o700});
+  const wrongType=await fetch(base,{headers,signal:AbortSignal.timeout(2000)});
+  assert.equal(wrongType.status,200);
+  assert.deepEqual(await wrongType.json(),{version:1,generatedAt:old,tasks:[]});
  }finally{srv.close();await rm(tmp,{recursive:true,force:true});}
 });
