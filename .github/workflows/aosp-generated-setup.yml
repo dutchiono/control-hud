@@ -4,7 +4,7 @@ on:
     branches: [test/aosp-generated-setup]
     paths:
       - 'tests/aosp-generated-setup.py'
-      - '.github/workflows/aosp-clean-setup.yml'
+      - '.github/workflows/aosp-generated-setup.yml'
 permissions:
   contents: read
 jobs:
