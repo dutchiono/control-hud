@@ -1,5 +1,7 @@
 # Connect a server to Control HUD
 
+Public website and GitHub checks don't need a server. There is no shared Miono feed: the Miono.live page is for downloads and help, and the app starts without a server. If you want private readings, connect a feed you run or have permission to use.
+
 Run as the normal account that will serve the feed. You need the Control HUD source, Node.js 22+, and an HTTPS hostname your phone can reach. The setup helper does not install anything, contact your network, manage certificates/DNS, or give the phone SSH access.
 
 ```sh
@@ -51,6 +53,12 @@ Do not configure custom logs that include Authorization, and do not place pairin
 
 ## Verify and pair
 
-Before importing, a GET without authorization to the exact HTTPS URL `https://hud.example.com/control-feed/tasks.json` should return **401**. If it returns 200 without a bearer, stop: your proxy is not protecting the feed. A mismatching origin or certificate should be fixed at the proxy, not by disabling TLS checks. The phone previews the destination and verifies the feed before saving. If someone already has a feed, they can use **Enter address and token** instead. Public sites and repos need no server. To check entirely locally with a test-only token and no external network requests, run `node --test server/setup.test.mjs`.
+Before importing, a GET without authorization to the exact HTTPS URL `https://hud.example.com/control-feed/tasks.json` should return **401**. This is expected for that anonymous check. If it returns 200 without a bearer, stop: your proxy is not protecting the feed. Fix origin or certificate errors at the proxy rather than disabling TLS checks.
+
+1. Choose **Import setup file (fastest)** and select the private JSON file. In **Review connection**, check that **Server feed** shows your HTTPS origin, then tap **Connect**. If your feed is already set up, choose **Enter address and token** instead.
+2. If you see **“That server did not accept the feed token.”**, the app has not saved the attempted connection. Check the HTTPS origin and use the matching setup file or feed token from that same server. Keep the file and token private.
+3. After a successful check, **Settings → Server** shows **Server · Set up** or **Server · Connected**. Tap **Refresh** if needed, then open **Work** for your feed’s last reported snapshot. The helper’s default sample has no Work items until your publisher supplies them.
+
+To check entirely locally with a test-only token and no external network requests, run `node --test server/setup.test.mjs`.
 
 Do not add Codex or other provider tokens to the phone file unless following their separate integration instructions. This basic connection does not set up those providers.
