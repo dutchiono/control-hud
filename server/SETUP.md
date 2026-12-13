@@ -57,6 +57,7 @@ Before importing, a GET without authorization to the exact HTTPS URL `https://hu
 
 1. Choose **Import setup file (fastest)** and select the private JSON file. In **Review connection**, check that **Server feed** shows your HTTPS origin, then tap **Connect**. If your feed is already set up, choose **Enter address and token** instead.
 2. If you see **“That server did not accept the feed token.”**, the app has not saved the attempted connection. Check the HTTPS origin and use the matching setup file or feed token from that same server. Keep the file and token private.
+   If you are changing servers, the notice **Server connection unchanged** means the existing feed is still saved. Cancel an invalid address or retry with the final HTTPS origin. Fix a redirect at the proxy; the app does not follow it with your token. You do not need to disconnect a working feed before trying a replacement.
 3. After a successful check, **Settings → Server** shows **Server · Set up** or **Server · Connected**. Tap **Refresh** if needed, then open **Work** for your feed’s last reported snapshot. The helper’s default sample has no Work items until your publisher supplies them.
 
 To check entirely locally with a test-only token and no external network requests, run `node --test server/setup.test.mjs`.
