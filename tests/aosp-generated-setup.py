@@ -22,8 +22,10 @@ TOKEN = ""
 BAD = "b" * 64
 REDIRECT = "c" * 64
 RECOVERED = "Synthetic refreshed task"
+UPGRADED = "Synthetic post-upgrade task"
 PACKAGE = "app.controlhud.android"
-APK, ROOT, DEVICE = sys.argv[1:]
+APK, ROOT, DEVICE, *OLD = sys.argv[1:]
+PREVIOUS = OLD[0] if OLD else None
 ROOT = Path(ROOT)
 NAME = "Synthetic AOSP task"
 REQUEST_PATH = "/control-feed/tasks.json"
@@ -247,8 +249,36 @@ def assert_paired():
     wait_screen(NAME)
 
 
+def publish_task(file, title, task_id, timestamp):
+    pending = file.with_suffix(".new.json")
+    pending.write_text(json.dumps({
+        "version":1,"generatedAt":timestamp,
+        "tasks":[{"id":task_id,"title":title,"status":"done"}],
+    }))
+    pending.replace(file)
+
+
 with generated_setup() as (valid, invalid), deployed_proxy():
-    adb("install", "-t", APK)
+    if PREVIOUS:
+        adb("install", "-t", PREVIOUS)
+        launch_blank()
+        manual(TOKEN)
+        assert_paired()
+        adb("install", "-r", "-t", APK)
+        adb("shell", "am", "start", "-n", PACKAGE + "/.MainActivity")
+        tap("Settings")
+        wait_screen("Server · Connected")
+        tasks = valid.parent / "tasks.json"
+        instant = datetime.now(timezone.utc) + timedelta(seconds=1)
+        publish_task(tasks, UPGRADED, "synthetic-upgraded",
+                     instant.strftime("%Y-%m-%dT%H:%M:%SZ"))
+        tap("Refresh")
+        tap("Work")
+        wait_screen(UPGRADED)
+        print("In-place 1.3 to 1.4 upgrade retained the existing feed and fetched an uncached row", flush=True)
+        publish_task(tasks, NAME, "synthetic-generated-setup", GENERATED_AT)
+    else:
+        adb("install", "-t", APK)
     for filename, path in [("hud-fixture-valid.json", valid), ("hud-fixture-reject.json", invalid)]:
         adb("push", str(path), "/sdcard/Download/" + filename)
 
