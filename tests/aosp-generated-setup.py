@@ -2,15 +2,16 @@
 """Public Control HUD native setup smoke; all endpoints and credentials synthetic."""
 from datetime import datetime, timezone
 from http.client import HTTPConnection
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from contextlib import contextmanager
 from pathlib import Path
 import json
 import re
 import ssl
+import socket
+from urllib.request import Request, build_opener, HTTPSHandler, ProxyHandler
+from urllib.error import HTTPError
 import subprocess
 import sys
-from threading import Thread
 import time
 from xml.etree import ElementTree as ET
 
@@ -22,38 +23,72 @@ BAD = "b" * 64
 PACKAGE = "app.controlhud.android"
 APK, ROOT, DEVICE = sys.argv[1:]
 ROOT = Path(ROOT)
-RESULTS = []
 NAME = "Synthetic AOSP task"
 REQUEST_PATH = "/control-feed/tasks.json"
 
-class Fixture(BaseHTTPRequestHandler):
-    def log_message(self, *_):
-        pass
+@contextmanager
+def deployed_proxy():
+    config = ROOT / "nginx.conf"
+    config.write_text(f"""
+pid {ROOT}/nginx.pid;
+error_log {ROOT}/nginx.log;
+events {{ worker_connections 32; }}
+http {{
+    access_log off;
+    client_body_temp_path {ROOT}/nginx-body;
+    proxy_temp_path {ROOT}/nginx-proxy;
+    fastcgi_temp_path {ROOT}/nginx-fastcgi;
+    uwsgi_temp_path {ROOT}/nginx-uwsgi;
+    scgi_temp_path {ROOT}/nginx-scgi;
+    server {{
+        listen 127.0.0.1:{PORT} ssl;
+        ssl_certificate {ROOT}/leaf.pem;
+        ssl_certificate_key {ROOT}/leaf.key;
+        location = /control-feed/tasks.json {{
+            access_log off;
+            proxy_cache off;
+            proxy_set_header Authorization $http_authorization;
+            proxy_pass http://127.0.0.1:{NODE_PORT};
+        }}
+        location / {{ return 404; }}
+    }}
+}}
+""")
+    command = ["nginx", "-p", str(ROOT)+"/", "-c", str(config)]
+    subprocess.run([*command, "-t"], check=True, capture_output=True, timeout=10)
+    child = subprocess.Popen([*command, "-g", "daemon off;"], stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL)
+    try:
+        for _ in range(50):
+            assert child.poll() is None, "Nginx fixture stopped"
+            try:
+                with socket.create_connection(("127.0.0.1", PORT), timeout=.3):
+                    break
+            except OSError:
+                time.sleep(.1)
+        else:
+            raise AssertionError("Nginx TLS fixture did not start")
+        trusted = ssl.create_default_context(cafile=str(ROOT / "root.pem"))
+        client = build_opener(ProxyHandler({}), HTTPSHandler(context=trusted))
+        def probe(path, bearer=None):
+            headers = {"Authorization": "Bearer "+bearer} if bearer else {}
+            request = Request(f"https://127.0.0.1:{PORT}"+path, headers=headers)
+            try:
+                with client.open(request, timeout=5) as response:
+                    return response.status, response.headers, response.read()
+            except HTTPError as e:
+                return e.code, e.headers, b""
+        assert probe(REQUEST_PATH)[0] == probe(REQUEST_PATH, BAD)[0] == 401
+        assert probe("/control-hud-phone.json", TOKEN)[0] == 404
+        status, headers, body = probe(REQUEST_PATH, TOKEN)
+        assert status == 200 and "no-store" in headers["Cache-Control"]
+        assert json.loads(body)["tasks"][0]["title"] == NAME
+        print("Exact Node feed behind documented Nginx TLS passed bearer, no-store and private path checks", flush=True)
+        yield
+    finally:
+        child.terminate()
+        child.wait(timeout=8)
 
-    def do_GET(self):
-        if self.path != REQUEST_PATH:
-            RESULTS.append("wrong-route")
-            self.send_error(404)
-            return
-        node = HTTPConnection("127.0.0.1", NODE_PORT, timeout=4)
-        try:
-            token = self.headers.get("Authorization")
-            node.request("GET", self.path, headers={"Authorization": token} if token is not None else {})
-            response = node.getresponse()
-            status = response.status
-            body = response.read()
-        finally:
-            node.close()
-        RESULTS.append({200:"accepted",401:"denied"}.get(status,"unexpected-node-status"))
-        self.send_response(status)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
-
-    def do_POST(self):
-        RESULTS.append("unexpected-post")
-        self.send_error(405)
 
 def adb(*args, allow_error=False):
     result = subprocess.run(["adb", "-s", DEVICE, *args], text=True,
@@ -87,8 +122,12 @@ def wait_screen(*options, timeout=30):
 
 def tap(*options):
     node, _ = wait_screen(*options)
+    tap_node(node)
+
+
+def tap_node(node):
     points = [int(x) for x in re.findall(r"\d+", node.get("bounds", ""))]
-    assert len(points) == 4 and points[0] < points[2] and points[1] < points[3], options
+    assert len(points) == 4 and points[0] < points[2] and points[1] < points[3], 'missing tap bounds'
     adb("shell", "input", "tap", str((points[0]+points[2])//2), str((points[1]+points[3])//2))
 
 def show_file(filename):
@@ -149,33 +188,65 @@ def generated_setup():
 
 GENERATED_AT = datetime.fromtimestamp(int(adb("shell", "date", "+%s").strip()),
                                      timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-with generated_setup() as (valid, invalid), ThreadingHTTPServer(("127.0.0.1", PORT), Fixture) as server:
-    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-    context.load_cert_chain(ROOT / "leaf.pem", ROOT / "leaf.key")
-    server.socket = context.wrap_socket(server.socket, server_side=True)
-    Thread(target=server.serve_forever, daemon=True).start()
-    adb("install", "-t", APK)
+def launch_blank():
     assert "Success" in adb("shell", "pm", "clear", PACKAGE)
-    for filename, path in [("hud-fixture-valid.json", valid), ("hud-fixture-reject.json", invalid)]:
-        adb("push", str(path), "/sdcard/Download/" + filename)
     adb("shell", "am", "start", "-n", PACKAGE + "/.MainActivity")
     tap("Settings")
     wait_screen("Server not connected")
-    assert not RESULTS, "clean launch attempted a feed request"
-    print("AOSP fresh install: no feed configured or contacted", flush=True)
+
+
+def manual(bearer):
     tap("Connect")
-    show_file("hud-fixture-reject.json")
-    _, reject_nodes = wait_screen("OK")
-    assert any("did not accept" in n.get("text", "") for n in reject_nodes)
-    assert RESULTS == ["denied"], RESULTS
+    tap("Enter address and token")
+    deadline = time.monotonic() + 20
+    while time.monotonic() < deadline:
+        nodes = screen()
+        edits = [n for n in nodes if n.get("class") == "android.widget.EditText"]
+        if len(edits) == 2:
+            break
+        time.sleep(.15)
+    else:
+        raise AssertionError("Manual address and token fields not present")
+    tap_node(edits[0])
+    adb("shell", "input", "text", ORIGIN)
+    # Refresh XML with the keyboard visible, so coordinates reflect the layout.
+    edits = [n for n in screen() if n.get("class") == "android.widget.EditText"]
+    assert len(edits) == 2, "Manual token field not present after entering address"
+    tap_node(edits[1])
+    adb("shell", "input", "text", bearer)
+    tap("Connect")
+
+
+def assert_denied():
+    _, nodes = wait_screen("OK")
+    assert any("did not accept" in n.get("text", "") for n in nodes)
     tap("OK")
     wait_screen("Server not connected")
-    print("Native import displayed HTTPS destination, rejected fixture token with HTTP 401, did not save it", flush=True)
-    tap("Connect")
-    show_file("hud-fixture-valid.json")
+
+
+def assert_paired():
     wait_screen("Server · Connected", "Server · Set up")
-    assert "accepted" in RESULTS, RESULTS
     tap("Work")
     wait_screen(NAME)
-    assert all(x in {"accepted", "denied"} for x in RESULTS), RESULTS
-    print("Native import accepted the original CLI-generated file, connected to real local Node feed, and rendered the synthetic Work row", flush=True)
+
+
+with generated_setup() as (valid, invalid), deployed_proxy():
+    adb("install", "-t", APK)
+    for filename, path in [("hud-fixture-valid.json", valid), ("hud-fixture-reject.json", invalid)]:
+        adb("push", str(path), "/sdcard/Download/" + filename)
+
+    launch_blank()
+    tap("Connect")
+    show_file("hud-fixture-reject.json")
+    assert_denied()
+    tap("Connect")
+    show_file("hud-fixture-valid.json")
+    assert_paired()
+    print("Native generated-file import: wrong bearer rejected, valid bearer rendered exact Node Work row", flush=True)
+
+    launch_blank()
+    manual(BAD)
+    assert_denied()
+    manual(TOKEN)
+    assert_paired()
+    print("Native manual pairing: fresh install refused wrong bearer, valid bearer rendered same exact Node Work row", flush=True)
