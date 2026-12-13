@@ -37,7 +37,7 @@ class Fixture(BaseHTTPRequestHandler):
         RESULTS.append("accepted" if accepted else "denied")
         payload = {
             "version": 1,
-            "generatedAt": datetime.now(timezone.utc).replace(microsecond=0).isoformat(),
+            "generatedAt": GENERATED_AT,
             "tasks": [{"id": "synthetic-aosp-fixture", "title": NAME, "status": "done"}],
         } if accepted else {"error": "fixture unauthorized"}
         body = json.dumps(payload).encode()
@@ -99,6 +99,8 @@ def show_file(filename):
     assert all(TOKEN not in n.get("text", "") and BAD not in n.get("text", "") for n in nodes)
     tap("Connect")
 
+GENERATED_AT = datetime.fromtimestamp(int(adb("shell", "date", "+%s").strip()),
+                                     timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 with ThreadingHTTPServer(("127.0.0.1", PORT), Fixture) as server:
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.load_cert_chain(ROOT / "leaf.pem", ROOT / "leaf.key")
