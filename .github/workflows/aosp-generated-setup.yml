@@ -112,6 +112,14 @@ jobs:
           boot
           dev shell settings put global captive_portal_mode 0
           dev shell input keyevent 82
+          dev root
+          timeout 45s adb -s emulator-5554 wait-for-device
+          dev shell iptables -N HUD_FIXTURE
+          dev shell iptables -A HUD_FIXTURE -o lo -j ACCEPT
+          dev shell iptables -A HUD_FIXTURE -p tcp -d 10.0.2.2 --dport 18444 -j ACCEPT
+          dev shell iptables -A HUD_FIXTURE -j REJECT
+          dev shell iptables -I OUTPUT 1 -j HUD_FIXTURE
+          dev shell ip6tables -I OUTPUT 1 '!' -o lo -j REJECT
           dev shell mkdir -p /sdcard/Download
           echo 'AOSP synthetic trust installed'
           python3 -B tests/aosp-generated-setup.py "$PWD/build/control-hud-debug.apk" "$scratch" emulator-5554
