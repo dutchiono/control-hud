@@ -13,7 +13,7 @@ mkdir -p build/{classes,dex,generated}
 "$bt/aapt2" compile --dir app/src/main/res -o build/res.zip
 "$bt/aapt2" link -I "$plat" --manifest app/src/main/AndroidManifest.xml --java build/generated -A app/src/main/assets -o build/resources.apk build/res.zip
 find app/src/main/java build/generated -name '*.java' -print | sort > build/sources.txt
-javac -source 8 -target 8 -Xlint:-options -cp "$plat" -d build/classes @build/sources.txt
+javac -encoding UTF-8 -source 8 -target 8 -Xlint:-options -cp "$plat" -d build/classes @build/sources.txt
 jar --create --file build/classes.jar --date=1980-01-01T00:00:02Z -C build/classes .
 "$bt/d8" --min-api 26 --lib "$plat" --output build/dex build/classes.jar
 cp build/resources.apk build/unsigned.apk
