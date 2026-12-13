@@ -608,8 +608,12 @@ public final class MainActivity extends Activity {
   d.setOnShowListener(x->{
    if(d.getWindow()!=null)d.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
    d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
-    try{ConnectionSetup config=ConnectionSetup.manual(host.getText().toString(),secret.getText().toString().trim());secret.setText("");d.dismiss();trySetup(config);}
-    catch(JSONException e){secret.setError(e.getMessage());}
+    host.setError(null);secret.setError(null);
+    String origin;
+    try{origin=Endpoint.origin(host.getText().toString());}
+    catch(JSONException e){host.requestFocus();host.setError(e.getMessage());return;}
+    try{ConnectionSetup config=ConnectionSetup.manual(origin,secret.getText().toString().trim());secret.setText("");d.dismiss();trySetup(config);}
+    catch(JSONException e){secret.requestFocus();secret.setError(e.getMessage());}
    });
   });d.show();
  }
@@ -633,8 +637,12 @@ public final class MainActivity extends Activity {
    catch(Exception ignored){issue="Could not check the server’s feed.";}
    final String failure=issue;
    runOnUiThread(()->{if(isFinishing()||isDestroyed())return;
-    if(failure.isEmpty())saveSetup(setup);else new AlertDialog.Builder(this).setTitle("Server not connected")
-     .setMessage(failure+" Your existing setup hasn’t changed.").setPositiveButton("OK",null).show();
+    if(failure.isEmpty())saveSetup(setup);else{
+     boolean connected=Feed.connected(this);
+     new AlertDialog.Builder(this).setTitle(connected?"Server connection unchanged":"Server not connected")
+      .setMessage(connected?failure+" Your existing setup hasn’t changed.":failure)
+      .setPositiveButton("OK",null).show();
+    }
    });
   });
  }

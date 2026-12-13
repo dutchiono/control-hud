@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Public Control HUD native setup smoke; all endpoints and credentials synthetic."""
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from http.client import HTTPConnection
 from contextlib import contextmanager
 from pathlib import Path
@@ -20,6 +20,8 @@ NODE_PORT = 18765
 ORIGIN = "https://10.0.2.2:" + str(PORT)
 TOKEN = ""
 BAD = "b" * 64
+REDIRECT = "c" * 64
+RECOVERED = "Synthetic refreshed task"
 PACKAGE = "app.controlhud.android"
 APK, ROOT, DEVICE = sys.argv[1:]
 ROOT = Path(ROOT)
@@ -45,11 +47,13 @@ http {{
         ssl_certificate {ROOT}/leaf.pem;
         ssl_certificate_key {ROOT}/leaf.key;
         location = /control-feed/tasks.json {{
+            if ($http_authorization = 'Bearer {REDIRECT}') {{ return 302 /fixture-redirect-target; }}
             access_log off;
             proxy_cache off;
             proxy_set_header Authorization $http_authorization;
             proxy_pass http://127.0.0.1:{NODE_PORT};
         }}
+        location = /fixture-redirect-target {{ return 418; }}
         location / {{ return 404; }}
     }}
 }}
@@ -107,7 +111,8 @@ def screen():
 
 def visible(node, options):
     expected = {name.casefold() for name in options}
-    return any(node.get(key, "").casefold() in expected for key in ("text", "content-desc"))
+    return any(node.get(key, "").strip().rstrip("›").rstrip().casefold() in expected
+               for key in ("text", "content-desc"))
 
 def wait_screen(*options, timeout=30):
     until = time.monotonic() + timeout
@@ -195,8 +200,8 @@ def launch_blank():
     wait_screen("Server not connected")
 
 
-def manual(bearer):
-    tap("Connect")
+def manual(bearer, existing=False, invalid_origin=False):
+    tap("Change server connection" if existing else "Connect")
     tap("Enter address and token")
     deadline = time.monotonic() + 20
     while time.monotonic() < deadline:
@@ -208,11 +213,23 @@ def manual(bearer):
     else:
         raise AssertionError("Manual address and token fields not present")
     tap_node(edits[0])
-    adb("shell", "input", "text", ORIGIN)
-    # Refresh XML with the keyboard visible, so coordinates reflect the layout.
-    edits = [n for n in screen() if n.get("class") == "android.widget.EditText"]
-    assert len(edits) == 2, "Manual token field not present after entering address"
-    tap_node(edits[1])
+    if not existing:
+        adb("shell", "input", "text", ORIGIN)
+    elif invalid_origin:
+        adb("shell", "input", "keyevent", "123")  # Move to the end of the saved origin.
+        adb("shell", "input", "text", "/not-an-origin")
+    # Focus traversal avoids tapping a row whose bounds move with the keyboard.
+    adb("shell", "input", "keyevent", "61")  # Tab to the private token field.
+    def token_focused():
+        return any(n.get("class") == "android.widget.EditText" and
+                   n.get("password") == "true" and n.get("focused") == "true"
+                   for n in screen())
+    if not token_focused():
+        adb("shell", "input", "keyevent", "4")  # Hide the keyboard before using bounds.
+        edits = [n for n in screen() if n.get("class") == "android.widget.EditText"]
+        assert len(edits) == 2, "Manual token field not present after entering address"
+        tap_node(edits[1])
+    assert token_focused(), "Manual token field did not receive focus"
     adb("shell", "input", "text", bearer)
     tap("Connect")
 
@@ -250,3 +267,36 @@ with generated_setup() as (valid, invalid), deployed_proxy():
     manual(TOKEN)
     assert_paired()
     print("Native manual pairing: fresh install refused wrong bearer, valid bearer rendered same exact Node Work row", flush=True)
+
+    tap("Settings")
+    manual(BAD, existing=True)
+    _, nodes = wait_screen("Server connection unchanged")
+    assert any("did not accept" in n.get("text", "") for n in nodes)
+    tap("OK")
+    wait_screen("Server · Connected")
+
+    manual(REDIRECT, existing=True)
+    _, nodes = wait_screen("Server connection unchanged")
+    assert any("The feed redirected" in n.get("text", "") for n in nodes)
+    tap("OK")
+    wait_screen("Server · Connected")
+
+    manual(BAD, existing=True, invalid_origin=True)
+    _, nodes = wait_screen("Cancel")
+    assert any(n.get("class") == "android.widget.EditText" and
+               n.get("text", "").endswith("/not-an-origin") for n in nodes)
+    tap("Cancel")
+    wait_screen("Server · Connected")
+
+    tasks = valid.parent / "tasks.json"
+    timestamp = datetime.now(timezone.utc) + timedelta(seconds=1)
+    pending = valid.parent / "tasks.new.json"
+    pending.write_text(json.dumps({
+        "version":1,"generatedAt":timestamp.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "tasks":[{"id":"synthetic-recovered","title":RECOVERED,"status":"done"}],
+    }))
+    pending.replace(tasks)
+    tap("Refresh")
+    tap("Work")
+    wait_screen(RECOVERED)
+    print("Known-good connection survived wrong bearer, redirect and malformed origin, then fetched a new row", flush=True)

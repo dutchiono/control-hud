@@ -1,15 +1,16 @@
 name: Public Control HUD AOSP self-hosted HTTPS fixture
 on:
   push:
-    branches: [test/aosp-nginx-setup]
+    branches: [test/aosp-setup-recovery]
     paths:
       - 'tests/aosp-generated-setup.py'
+      - 'app/src/main/java/app/controlhud/android/MainActivity.java'
       - '.github/workflows/aosp-generated-setup.yml'
 permissions:
   contents: read
 jobs:
   native:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/test/aosp-nginx-setup'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/test/aosp-setup-recovery'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -31,7 +32,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Boot pinned AOSP and exercise native import and manual pairing
+      - name: Boot pinned AOSP and exercise native pairing and failed reconnect recovery
         shell: bash
         run: |
           set -euo pipefail
