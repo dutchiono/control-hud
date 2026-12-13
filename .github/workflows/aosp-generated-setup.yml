@@ -1,7 +1,7 @@
-name: Public Control HUD AOSP generated setup fixture
+name: Public Control HUD AOSP self-hosted HTTPS fixture
 on:
   push:
-    branches: [test/aosp-generated-setup]
+    branches: [test/aosp-nginx-setup]
     paths:
       - 'tests/aosp-generated-setup.py'
       - '.github/workflows/aosp-generated-setup.yml'
@@ -9,7 +9,7 @@ permissions:
   contents: read
 jobs:
   native:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/test/aosp-generated-setup'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/test/aosp-nginx-setup'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -31,10 +31,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Boot pinned AOSP and exercise native settings and import
+      - name: Boot pinned AOSP and exercise native import and manual pairing
         shell: bash
         run: |
           set -euo pipefail
+          if ! command -v nginx >/dev/null; then sudo apt-get update -qq; sudo apt-get install -y --no-install-recommends nginx; fi
           scratch=$(mktemp -d "$RUNNER_TEMP/hud-aosp.XXXXXX")
           cleanup() {
             if command -v adb >/dev/null; then adb -s emulator-5554 emu kill >/dev/null 2>&1 || true; fi
@@ -102,7 +103,7 @@ jobs:
             -keyout "$scratch/root.key" -out "$scratch/root.pem" >/dev/null 2>&1
           openssl req -new -newkey rsa:2048 -nodes -subj '/CN=Control HUD emulator-host fixture' \
             -keyout "$scratch/leaf.key" -out "$scratch/leaf.csr" >/dev/null 2>&1
-          printf 'subjectAltName=IP:10.0.2.2\nextendedKeyUsage=serverAuth\n' >"$scratch/leaf.ext"
+          printf 'subjectAltName=IP:10.0.2.2,IP:127.0.0.1\nextendedKeyUsage=serverAuth\n' >"$scratch/leaf.ext"
           openssl x509 -req -in "$scratch/leaf.csr" -CA "$scratch/root.pem" -CAkey "$scratch/root.key" \
             -CAcreateserial -days 1 -extfile "$scratch/leaf.ext" -out "$scratch/leaf.pem" >/dev/null 2>&1
           ca_name="$(openssl x509 -subject_hash_old -noout -in "$scratch/root.pem").0"
