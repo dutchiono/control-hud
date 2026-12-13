@@ -218,10 +218,18 @@ def manual(bearer, existing=False, invalid_origin=False):
     elif invalid_origin:
         adb("shell", "input", "keyevent", "123")  # Move to the end of the saved origin.
         adb("shell", "input", "text", "/not-an-origin")
-    # Refresh XML with the keyboard visible, so coordinates reflect the layout.
-    edits = [n for n in screen() if n.get("class") == "android.widget.EditText"]
-    assert len(edits) == 2, "Manual token field not present after entering address"
-    tap_node(edits[1])
+    # Focus traversal avoids tapping a row whose bounds move with the keyboard.
+    adb("shell", "input", "keyevent", "61")  # Tab to the private token field.
+    def token_focused():
+        return any(n.get("class") == "android.widget.EditText" and
+                   n.get("password") == "true" and n.get("focused") == "true"
+                   for n in screen())
+    if not token_focused():
+        adb("shell", "input", "keyevent", "4")  # Hide the keyboard before using bounds.
+        edits = [n for n in screen() if n.get("class") == "android.widget.EditText"]
+        assert len(edits) == 2, "Manual token field not present after entering address"
+        tap_node(edits[1])
+    assert token_focused(), "Manual token field did not receive focus"
     adb("shell", "input", "text", bearer)
     tap("Connect")
 
