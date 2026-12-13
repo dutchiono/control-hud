@@ -2,7 +2,7 @@
 
 Public website and GitHub checks don't need a server. There is no shared Miono feed: the Miono.live page is for downloads and help, and the app starts without a server. If you want private readings, connect a feed you run or have permission to use.
 
-Run as the normal account that will serve the feed. You need the Control HUD source, Node.js 22+, and an HTTPS hostname your phone can reach. The setup helper does not install anything, contact your network, manage certificates/DNS, or give the phone SSH access.
+Run as the normal account that will serve the feed. You need the Control HUD source, Node.js 22+, and a dotted HTTPS hostname your phone can reach (for example, `hud.example.com`, including through a trusted VPN). The setup helper does not install anything, contact your network, manage certificates/DNS, or give the phone SSH access.
 
 ```sh
 node server/setup.mjs https://hud.example.com
