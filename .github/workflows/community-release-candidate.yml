@@ -49,13 +49,15 @@ jobs:
           curl --proto '=https' -fsS --retry 2 --max-time 25 https://miono.live/control-hud/control-hud-1.3.apk -o "$work/published.apk"
           printf '%s  %s\n' "$published_sha" "$work/published.apk" | sha256sum -c -
           "$bt/apksigner" verify --print-certs "$work/published.apk" > "$work/certs.txt"
+          grep -E '^Signer #[0-9]+ certificate SHA-256 digest: ' "$work/certs.txt"
           test "$(grep -c '^Signer #[0-9]* certificate SHA-256 digest:' "$work/certs.txt")" = 1
           published_signer=$(awk -F': ' '/^Signer #1 certificate SHA-256 digest: /{print $2}' "$work/certs.txt")
           [[ "$published_signer" =~ ^[0-9a-f]{64}$ ]]
           "$bt/aapt2" dump badging "$work/published.apk" > "$work/published-manifest.txt"
           "$bt/aapt2" dump badging build/candidate/control-hud-1.4-unsigned-aligned.apk > "$work/candidate-manifest.txt"
-          grep -q "^package: name='app.controlhud.android' versionCode='4' versionName='1.3' " "$work/published-manifest.txt"
-          grep -q "^package: name='app.controlhud.android' versionCode='5' versionName='1.4' " "$work/candidate-manifest.txt"
+          grep -E '^(package:|sdkVersion:|targetSdkVersion:)' "$work/published-manifest.txt" "$work/candidate-manifest.txt"
+          grep -q "^package: name='app.controlhud.android' versionCode='4' versionName='1.3'" "$work/published-manifest.txt"
+          grep -q "^package: name='app.controlhud.android' versionCode='5' versionName='1.4'" "$work/candidate-manifest.txt"
           grep -q "^sdkVersion:'26'" "$work/candidate-manifest.txt"
           grep -q "^targetSdkVersion:'35'" "$work/candidate-manifest.txt"
           mkdir "$work/previous/build"
