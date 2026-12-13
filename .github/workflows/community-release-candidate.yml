@@ -1,0 +1,196 @@
+name: Public Control HUD 1.4 unsigned release candidate
+on:
+  push:
+    branches: [test/community-1.4-release-candidate]
+    paths:
+      - 'app/**'
+      - 'build.sh'
+      - 'tests/aosp-generated-setup.py'
+      - '.github/workflows/community-release-candidate.yml'
+permissions:
+  contents: read
+jobs:
+  native:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/test/community-1.4-release-candidate'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 17
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Build twice, verify installed-version metadata, prepare synthetic upgrade
+        shell: bash
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          export ANDROID_SDK_ROOT=/usr/local/lib/android/sdk
+          bt="$ANDROID_SDK_ROOT/build-tools/35.0.0"
+          test -c /dev/kvm || { echo 'Native fixture blocked: GitHub runner lacks KVM device'; exit 1; }
+          sudo chmod a+rw /dev/kvm
+          test -r "$ANDROID_SDK_ROOT/platforms/android-35/android.jar"
+          test -x "$bt/apksigner"
+          work=$(mktemp -d "$RUNNER_TEMP/hud-release.XXXXXX")
+          trap 'rm -rf "$work"' EXIT
+          old=9f70802f5ba8e4840b6d5281e2e0465ec87ee603
+          published_sha=8a62daf81b800ce5febb90e59669d7762e1893b30f9ebe7a3bf60bee10723871
+          mkdir -p "$work/previous" "$work/one" "$work/two" build/native-test build/candidate
+          git archive "$old" | tar -x -C "$work/previous"
+          git archive HEAD | tar -x -C "$work/one"
+          git archive HEAD | tar -x -C "$work/two"
+          (cd "$work/one"; bash build.sh --unsigned)
+          (cd "$work/two"; bash build.sh --unsigned)
+          cmp "$work/one/build/aligned.apk" "$work/two/build/aligned.apk"
+          test ! -e "$work/one/build/local-test.p12"
+          test ! -e "$work/two/build/local-test.p12"
+          "$bt/zipalign" -c 4 "$work/one/build/aligned.apk"
+          cp "$work/one/build/aligned.apk" build/candidate/control-hud-1.4-unsigned-aligned.apk
+          curl --proto '=https' -fsS --retry 2 --max-time 25 https://miono.live/control-hud/control-hud-1.3.apk -o "$work/published.apk"
+          printf '%s  %s\n' "$published_sha" "$work/published.apk" | sha256sum -c -
+          "$bt/apksigner" verify --print-certs "$work/published.apk" > "$work/certs.txt"
+          test "$(grep -c '^Signer #[0-9]* certificate SHA-256 digest:' "$work/certs.txt")" = 1
+          published_signer=$(awk -F': ' '/^Signer #1 certificate SHA-256 digest: /{print $2}' "$work/certs.txt")
+          [[ "$published_signer" =~ ^[0-9a-f]{64}$ ]]
+          "$bt/aapt2" dump badging "$work/published.apk" > "$work/published-manifest.txt"
+          "$bt/aapt2" dump badging build/candidate/control-hud-1.4-unsigned-aligned.apk > "$work/candidate-manifest.txt"
+          grep -q "^package: name='app.controlhud.android' versionCode='4' versionName='1.3' " "$work/published-manifest.txt"
+          grep -q "^package: name='app.controlhud.android' versionCode='5' versionName='1.4' " "$work/candidate-manifest.txt"
+          grep -q "^sdkVersion:'26'" "$work/candidate-manifest.txt"
+          grep -q "^targetSdkVersion:'35'" "$work/candidate-manifest.txt"
+          mkdir "$work/previous/build"
+          keytool -genkeypair -storetype PKCS12 -keystore "$work/previous/build/local-test.p12" -storepass android -alias controlhud-debug -keyalg RSA -keysize 2048 -validity 2 -dname 'CN=Control HUD disposable CI' </dev/null
+          (cd "$work/previous"; bash build.sh)
+          cp "$work/previous/build/control-hud-debug.apk" build/native-test/previous.apk
+          "$bt/apksigner" sign --ks "$work/previous/build/local-test.p12" --ks-pass pass:android --out build/native-test/candidate.apk build/candidate/control-hud-1.4-unsigned-aligned.apk
+          "$bt/apksigner" verify --verbose build/native-test/candidate.apk
+          sha256sum build/candidate/control-hud-1.4-unsigned-aligned.apk | sed -E 's#  .*/#  #' > build/candidate/SHA256SUMS
+          sha256sum -c <(sed 's#  #  build/candidate/#' build/candidate/SHA256SUMS)
+          export PUBLISHED_SHA="$published_sha" PUBLISHED_SIGNER="$published_signer" OLD_SOURCE="$old" WORK_RELEASE="$work"
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, zipfile
+          sha=lambda b:hashlib.sha256(b).hexdigest()
+          w=pathlib.Path(os.environ['WORK_RELEASE'])
+          out=pathlib.Path('build/candidate')
+          candidate=out/'control-hud-1.4-unsigned-aligned.apk'
+          with zipfile.ZipFile(w/'published.apk') as public, zipfile.ZipFile('build/native-test/previous.apk') as prev:
+              same_previous_payload={f:public.read(f)==prev.read(f) for f in ('AndroidManifest.xml','classes.dex','resources.arsc')}
+          data={'source_head':os.environ['GITHUB_SHA'],'proposed_tag':'v1.4','application_id':'app.controlhud.android',
+                'version_name':'1.4','version_code':5,'sdk_platform':35,'android_build_tools':'35.0.0','java':17,
+                'unsigned_aligned_sha256':sha(candidate.read_bytes()),'two_fresh_builds_byte_identical':True,
+                'previous_reviewed_source':os.environ['OLD_SOURCE'],'published_1_3_sha256':os.environ['PUBLISHED_SHA'],
+                'published_1_3_signer_certificate_sha256':os.environ['PUBLISHED_SIGNER'],
+                'published_1_3_matches_test_build_payload':same_previous_payload,
+                'shipping_signature':'absent, reviewed community key required; do not install this artifact'}
+          (out/'PROVENANCE.json').write_text(json.dumps(data,sort_keys=True,indent=2)+'\n')
+          print(json.dumps(data,sort_keys=True))
+          PY
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Boot pinned AOSP and exercise 1.3 upgrade, pairing and reconnect recovery
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v nginx >/dev/null; then sudo apt-get update -qq; sudo apt-get install -y --no-install-recommends nginx; fi
+          scratch=$(mktemp -d "$RUNNER_TEMP/hud-aosp.XXXXXX")
+          cleanup() {
+            if command -v adb >/dev/null; then adb -s emulator-5554 emu kill >/dev/null 2>&1 || true; fi
+            if test -n "${emu_pid:-}"; then wait "$emu_pid" 2>/dev/null || true; fi
+            rm -rf "$scratch"
+          }
+          trap cleanup EXIT
+          mkdir -p "$scratch/sdk/system-images/android-28/default" "$scratch/avd/fixture.avd"
+          get() {
+            curl -fsSL --retry 2 --max-time 170 "$1" -o "$scratch/$2"
+            printf '%s  %s\n' "$3" "$scratch/$2" | sha256sum -c -
+          }
+          get https://dl.google.com/android/repository/emulator-linux_x64-16970787.zip emu.zip a4405349d8a9c52136ab7861e5331dc40e85574bd91cb8889a298a2ff4c52e26
+          get https://dl.google.com/android/repository/platform-tools_r37.0.3-linux.zip adb.zip 214548146cadb2ca3508143d8a1d4be4c59de5bb837253e3ede89ed74cf450d1
+          get https://dl.google.com/android/repository/sys-img/android/x86_64-28_r04.zip aosp.zip ff6ce81aa1424951a214da5f392f8e12382de46d33c08aeaa5d21caba6a39b62
+          unzip -q "$scratch/emu.zip" -d "$scratch/sdk"
+          unzip -q "$scratch/adb.zip" -d "$scratch/sdk"
+          unzip -q "$scratch/aosp.zip" -d "$scratch/sdk/system-images/android-28/default"
+          export ANDROID_HOME="$scratch/sdk" ANDROID_SDK_ROOT="$scratch/sdk" ANDROID_AVD_HOME="$scratch/avd"
+          export PATH="$scratch/sdk/platform-tools:$PATH"
+          cat >"$ANDROID_AVD_HOME/fixture.ini" <<EOF
+          avd.ini.encoding=UTF-8
+          path=$ANDROID_AVD_HOME/fixture.avd
+          target=android-28
+          EOF
+          cat >"$ANDROID_AVD_HOME/fixture.avd/config.ini" <<'EOF'
+          AvdId=fixture
+          abi.type=x86_64
+          hw.cpu.arch=x86_64
+          hw.cpu.ncore=2
+          hw.ramSize=2048
+          hw.lcd.width=1080
+          hw.lcd.height=1920
+          hw.lcd.density=320
+          image.sysdir.1=system-images/android-28/default/x86_64/
+          tag.id=default
+          tag.display=Default
+          disk.dataPartition.size=1792M
+          eof.fix=false
+          EOF
+          adb start-server
+          "$scratch/sdk/emulator/emulator" -avd fixture -port 5554 -accel on -no-window -no-audio \
+            -no-boot-anim -no-snapshot -gpu swiftshader_indirect -writable-system >"$scratch/emulator.log" 2>&1 &
+          emu_pid=$!
+          dev() { adb -s emulator-5554 "$@"; }
+          boot() {
+            timeout 90s adb -s emulator-5554 wait-for-device || { tail -45 "$scratch/emulator.log"; return 1; }
+            for attempt in $(seq 1 90); do
+              test "$(dev shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 && return 0
+              sleep 2
+            done
+            tail -45 "$scratch/emulator.log"
+            return 1
+          }
+          boot
+          echo 'AOSP boot completed'
+          dev root
+          timeout 45s adb -s emulator-5554 wait-for-device
+          if dev disable-verity | grep -qiE 'restart|reboot'; then dev reboot; boot; fi
+          dev root
+          timeout 45s adb -s emulator-5554 wait-for-device
+          dev remount
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=Control HUD loopback fixture CA' \
+            -addext 'basicConstraints=critical,CA:TRUE' -addext 'keyUsage=critical,keyCertSign,cRLSign' \
+            -keyout "$scratch/root.key" -out "$scratch/root.pem" >/dev/null 2>&1
+          openssl req -new -newkey rsa:2048 -nodes -subj '/CN=Control HUD emulator-host fixture' \
+            -keyout "$scratch/leaf.key" -out "$scratch/leaf.csr" >/dev/null 2>&1
+          printf 'subjectAltName=IP:10.0.2.2,IP:127.0.0.1\nextendedKeyUsage=serverAuth\n' >"$scratch/leaf.ext"
+          openssl x509 -req -in "$scratch/leaf.csr" -CA "$scratch/root.pem" -CAkey "$scratch/root.key" \
+            -CAcreateserial -days 1 -extfile "$scratch/leaf.ext" -out "$scratch/leaf.pem" >/dev/null 2>&1
+          ca_name="$(openssl x509 -subject_hash_old -noout -in "$scratch/root.pem").0"
+          dev push "$scratch/root.pem" "/system/etc/security/cacerts/$ca_name"
+          dev shell chmod 644 "/system/etc/security/cacerts/$ca_name"
+          dev reboot
+          boot
+          dev shell settings put global captive_portal_mode 0
+          dev shell input keyevent 82
+          dev root
+          timeout 45s adb -s emulator-5554 wait-for-device
+          dev shell iptables -N HUD_FIXTURE
+          dev shell iptables -A HUD_FIXTURE -o lo -j ACCEPT
+          dev shell iptables -A HUD_FIXTURE -p tcp -d 10.0.2.2 --dport 18444 -j ACCEPT
+          dev shell iptables -A HUD_FIXTURE -j REJECT
+          dev shell iptables -I OUTPUT 1 -j HUD_FIXTURE
+          dev shell ip6tables -I OUTPUT 1 '!' -o lo -j REJECT
+          dev shell mkdir -p /sdcard/Download
+          echo 'AOSP synthetic trust installed'
+          python3 -B tests/aosp-generated-setup.py "$PWD/build/native-test/candidate.apk" "$scratch" emulator-5554 "$PWD/build/native-test/previous.apk"
+      - name: Attach reviewed unsigned APK and provenance
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: control-hud-1.4-unsigned-candidate
+          path: |
+            build/candidate/control-hud-1.4-unsigned-aligned.apk
+            build/candidate/PROVENANCE.json
+            build/candidate/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 14
+      - name: Remove disposable emulator-signed APKs
+        if: always()
+        run: rm -rf build/native-test
