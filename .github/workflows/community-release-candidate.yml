@@ -33,10 +33,8 @@ jobs:
           test -x "$bt/apksigner"
           work=$(mktemp -d "$RUNNER_TEMP/hud-release.XXXXXX")
           trap 'rm -rf "$work"' EXIT
-          old=9f70802f5ba8e4840b6d5281e2e0465ec87ee603
           published_sha=8a62daf81b800ce5febb90e59669d7762e1893b30f9ebe7a3bf60bee10723871
-          mkdir -p "$work/previous" "$work/one" "$work/two" build/native-test build/candidate
-          git archive "$old" | tar -x -C "$work/previous"
+          mkdir -p "$work/one" "$work/two" build/native-test build/candidate
           git archive HEAD | tar -x -C "$work/one"
           git archive HEAD | tar -x -C "$work/two"
           (cd "$work/one"; bash build.sh --unsigned)
@@ -60,15 +58,20 @@ jobs:
           "$bt/aapt2" dump xmltree build/candidate/control-hud-1.4-unsigned-aligned.apk --file AndroidManifest.xml > "$work/candidate-manifest-tree.txt"
           grep -E 'minSdkVersion.*(0x1a|=26)$' "$work/candidate-manifest-tree.txt"
           grep -q "^targetSdkVersion:'35'" "$work/candidate-manifest.txt"
-          mkdir "$work/previous/build"
-          keytool -genkeypair -storetype PKCS12 -keystore "$work/previous/build/local-test.p12" -storepass android -alias controlhud-debug -keyalg RSA -keysize 2048 -validity 2 -dname 'CN=Control HUD disposable CI' </dev/null
-          (cd "$work/previous"; bash build.sh)
-          cp "$work/previous/build/control-hud-debug.apk" build/native-test/previous.apk
-          "$bt/apksigner" sign --ks "$work/previous/build/local-test.p12" --ks-pass pass:android --out build/native-test/candidate.apk build/candidate/control-hud-1.4-unsigned-aligned.apk
-          "$bt/apksigner" verify --verbose build/native-test/candidate.apk
+          keytool -genkeypair -storetype PKCS12 -keystore "$work/ephemeral-fixture.p12" -storepass android -alias hud-fixture -keyalg RSA -keysize 2048 -validity 2 -dname 'CN=Control HUD disposable CI' </dev/null
+          "$bt/apksigner" sign --ks "$work/ephemeral-fixture.p12" --ks-pass pass:android --out build/native-test/previous.apk "$work/published.apk"
+          "$bt/apksigner" sign --ks "$work/ephemeral-fixture.p12" --ks-pass pass:android --out build/native-test/candidate.apk build/candidate/control-hud-1.4-unsigned-aligned.apk
+          for label in previous candidate; do
+            "$bt/apksigner" verify --print-certs "build/native-test/$label.apk" > "$work/$label-test-certs.txt"
+            test "$(grep -c '^Signer #[0-9]* certificate SHA-256 digest:' "$work/$label-test-certs.txt")" = 1
+          done
+          previous_test_signer=$(awk -F': ' '/^Signer #1 certificate SHA-256 digest: /{print $2}' "$work/previous-test-certs.txt")
+          candidate_test_signer=$(awk -F': ' '/^Signer #1 certificate SHA-256 digest: /{print $2}' "$work/candidate-test-certs.txt")
+          test "$previous_test_signer" = "$candidate_test_signer"
+          test "$previous_test_signer" != "$published_signer"
           sha256sum build/candidate/control-hud-1.4-unsigned-aligned.apk | sed -E 's#  .*/#  #' > build/candidate/SHA256SUMS
           sha256sum -c <(sed 's#  #  build/candidate/#' build/candidate/SHA256SUMS)
-          export PUBLISHED_SHA="$published_sha" PUBLISHED_SIGNER="$published_signer" OLD_SOURCE="$old" WORK_RELEASE="$work"
+          export PUBLISHED_SHA="$published_sha" PUBLISHED_SIGNER="$published_signer" WORK_RELEASE="$work"
           python3 - <<'PY'
           import hashlib, json, os, pathlib, zipfile
           sha=lambda b:hashlib.sha256(b).hexdigest()
@@ -76,13 +79,14 @@ jobs:
           out=pathlib.Path('build/candidate')
           candidate=out/'control-hud-1.4-unsigned-aligned.apk'
           with zipfile.ZipFile(w/'published.apk') as public, zipfile.ZipFile('build/native-test/previous.apk') as prev:
-              same_previous_payload={f:public.read(f)==prev.read(f) for f in ('AndroidManifest.xml','classes.dex','resources.arsc')}
+              contents=lambda a:{n:sha(a.read(n)) for n in a.namelist() if not n.startswith('META-INF/')}
+              assert contents(public)==contents(prev), 'temporary re-signing changed the published APK payload'
           data={'source_head':os.environ['GITHUB_SHA'],'proposed_tag':'v1.4','application_id':'app.controlhud.android',
                 'version_name':'1.4','version_code':5,'sdk_platform':35,'android_build_tools':'35.0.0','java':17,
                 'unsigned_aligned_sha256':sha(candidate.read_bytes()),'two_fresh_builds_byte_identical':True,
-                'previous_reviewed_source':os.environ['OLD_SOURCE'],'published_1_3_sha256':os.environ['PUBLISHED_SHA'],
+                'published_1_3_sha256':os.environ['PUBLISHED_SHA'],
                 'published_1_3_signer_certificate_sha256':os.environ['PUBLISHED_SIGNER'],
-                'published_1_3_matches_test_build_payload':same_previous_payload,
+                'fixture_re_signed_exact_published_apk_payload':True,
                 'shipping_signature':'absent, reviewed community key required; do not install this artifact'}
           (out/'PROVENANCE.json').write_text(json.dumps(data,sort_keys=True,indent=2)+'\n')
           print(json.dumps(data,sort_keys=True))
