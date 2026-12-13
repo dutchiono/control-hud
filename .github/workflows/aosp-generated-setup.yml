@@ -1,0 +1,125 @@
+name: Public Control HUD AOSP generated setup fixture
+on:
+  push:
+    branches: [test/aosp-generated-setup]
+    paths:
+      - 'tests/aosp-generated-setup.py'
+      - '.github/workflows/aosp-generated-setup.yml'
+permissions:
+  contents: read
+jobs:
+  native:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/test/aosp-generated-setup'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Build public APK for runner only
+        shell: bash
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          test -c /dev/kvm || { echo 'Native fixture blocked: GitHub runner lacks KVM device'; exit 1; }
+          sudo chmod a+rw /dev/kvm
+          export ANDROID_SDK_ROOT=/usr/local/lib/android/sdk
+          test -r "$ANDROID_SDK_ROOT/platforms/android-35/android.jar"
+          test -x "$ANDROID_SDK_ROOT/build-tools/35.0.0/aapt2"
+          bash ./build.sh
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Boot pinned AOSP and exercise native settings and import
+        shell: bash
+        run: |
+          set -euo pipefail
+          scratch=$(mktemp -d "$RUNNER_TEMP/hud-aosp.XXXXXX")
+          cleanup() {
+            if command -v adb >/dev/null; then adb -s emulator-5554 emu kill >/dev/null 2>&1 || true; fi
+            if test -n "${emu_pid:-}"; then wait "$emu_pid" 2>/dev/null || true; fi
+            rm -rf "$scratch"
+          }
+          trap cleanup EXIT
+          mkdir -p "$scratch/sdk/system-images/android-28/default" "$scratch/avd/fixture.avd"
+          get() {
+            curl -fsSL --retry 2 --max-time 170 "$1" -o "$scratch/$2"
+            printf '%s  %s\n' "$3" "$scratch/$2" | sha256sum -c -
+          }
+          get https://dl.google.com/android/repository/emulator-linux_x64-16970787.zip emu.zip a4405349d8a9c52136ab7861e5331dc40e85574bd91cb8889a298a2ff4c52e26
+          get https://dl.google.com/android/repository/platform-tools_r37.0.3-linux.zip adb.zip 214548146cadb2ca3508143d8a1d4be4c59de5bb837253e3ede89ed74cf450d1
+          get https://dl.google.com/android/repository/sys-img/android/x86_64-28_r04.zip aosp.zip ff6ce81aa1424951a214da5f392f8e12382de46d33c08aeaa5d21caba6a39b62
+          unzip -q "$scratch/emu.zip" -d "$scratch/sdk"
+          unzip -q "$scratch/adb.zip" -d "$scratch/sdk"
+          unzip -q "$scratch/aosp.zip" -d "$scratch/sdk/system-images/android-28/default"
+          export ANDROID_HOME="$scratch/sdk" ANDROID_SDK_ROOT="$scratch/sdk" ANDROID_AVD_HOME="$scratch/avd"
+          export PATH="$scratch/sdk/platform-tools:$PATH"
+          cat >"$ANDROID_AVD_HOME/fixture.ini" <<EOF
+          avd.ini.encoding=UTF-8
+          path=$ANDROID_AVD_HOME/fixture.avd
+          target=android-28
+          EOF
+          cat >"$ANDROID_AVD_HOME/fixture.avd/config.ini" <<'EOF'
+          AvdId=fixture
+          abi.type=x86_64
+          hw.cpu.arch=x86_64
+          hw.cpu.ncore=2
+          hw.ramSize=2048
+          hw.lcd.width=1080
+          hw.lcd.height=1920
+          hw.lcd.density=320
+          image.sysdir.1=system-images/android-28/default/x86_64/
+          tag.id=default
+          tag.display=Default
+          disk.dataPartition.size=1792M
+          eof.fix=false
+          EOF
+          adb start-server
+          "$scratch/sdk/emulator/emulator" -avd fixture -port 5554 -accel on -no-window -no-audio \
+            -no-boot-anim -no-snapshot -gpu swiftshader_indirect -writable-system >"$scratch/emulator.log" 2>&1 &
+          emu_pid=$!
+          dev() { adb -s emulator-5554 "$@"; }
+          boot() {
+            timeout 90s adb -s emulator-5554 wait-for-device || { tail -45 "$scratch/emulator.log"; return 1; }
+            for attempt in $(seq 1 90); do
+              test "$(dev shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 && return 0
+              sleep 2
+            done
+            tail -45 "$scratch/emulator.log"
+            return 1
+          }
+          boot
+          echo 'AOSP boot completed'
+          dev root
+          timeout 45s adb -s emulator-5554 wait-for-device
+          if dev disable-verity | grep -qiE 'restart|reboot'; then dev reboot; boot; fi
+          dev root
+          timeout 45s adb -s emulator-5554 wait-for-device
+          dev remount
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=Control HUD loopback fixture CA' \
+            -addext 'basicConstraints=critical,CA:TRUE' -addext 'keyUsage=critical,keyCertSign,cRLSign' \
+            -keyout "$scratch/root.key" -out "$scratch/root.pem" >/dev/null 2>&1
+          openssl req -new -newkey rsa:2048 -nodes -subj '/CN=Control HUD emulator-host fixture' \
+            -keyout "$scratch/leaf.key" -out "$scratch/leaf.csr" >/dev/null 2>&1
+          printf 'subjectAltName=IP:10.0.2.2\nextendedKeyUsage=serverAuth\n' >"$scratch/leaf.ext"
+          openssl x509 -req -in "$scratch/leaf.csr" -CA "$scratch/root.pem" -CAkey "$scratch/root.key" \
+            -CAcreateserial -days 1 -extfile "$scratch/leaf.ext" -out "$scratch/leaf.pem" >/dev/null 2>&1
+          ca_name="$(openssl x509 -subject_hash_old -noout -in "$scratch/root.pem").0"
+          dev push "$scratch/root.pem" "/system/etc/security/cacerts/$ca_name"
+          dev shell chmod 644 "/system/etc/security/cacerts/$ca_name"
+          dev reboot
+          boot
+          dev shell settings put global captive_portal_mode 0
+          dev shell input keyevent 82
+          dev root
+          timeout 45s adb -s emulator-5554 wait-for-device
+          dev shell iptables -N HUD_FIXTURE
+          dev shell iptables -A HUD_FIXTURE -o lo -j ACCEPT
+          dev shell iptables -A HUD_FIXTURE -p tcp -d 10.0.2.2 --dport 18444 -j ACCEPT
+          dev shell iptables -A HUD_FIXTURE -j REJECT
+          dev shell iptables -I OUTPUT 1 -j HUD_FIXTURE
+          dev shell ip6tables -I OUTPUT 1 '!' -o lo -j REJECT
+          dev shell mkdir -p /sdcard/Download
+          echo 'AOSP synthetic trust installed'
+          python3 -B tests/aosp-generated-setup.py "$PWD/build/control-hud-debug.apk" "$scratch" emulator-5554
