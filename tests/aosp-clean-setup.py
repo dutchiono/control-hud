@@ -1,0 +1,132 @@
+#!/usr/bin/env python3
+"""Public Control HUD native setup smoke; all endpoints and credentials synthetic."""
+from datetime import datetime, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+import json
+import re
+import ssl
+import subprocess
+import sys
+from threading import Thread
+import time
+from xml.etree import ElementTree as ET
+
+PORT = 18443
+ORIGIN = "https://10.0.2.2:" + str(PORT)
+TOKEN = "a" * 64
+BAD = "b" * 64
+PACKAGE = "app.controlhud.android"
+APK, ROOT, DEVICE = sys.argv[1:]
+ROOT = Path(ROOT)
+RESULTS = []
+NAME = "Synthetic AOSP task"
+REQUEST_PATH = "/control-feed/tasks.json"
+
+class Fixture(BaseHTTPRequestHandler):
+    def log_message(self, *_):
+        pass
+
+    def do_GET(self):
+        if self.path != REQUEST_PATH:
+            RESULTS.append("wrong-route")
+            self.send_error(404)
+            return
+        token = self.headers.get("Authorization")
+        accepted = token == "Bearer " + TOKEN
+        RESULTS.append("accepted" if accepted else "denied")
+        payload = {
+            "version": 1,
+            "generatedAt": datetime.now(timezone.utc).replace(microsecond=0).isoformat(),
+            "tasks": [{"id": "synthetic-aosp-fixture", "title": NAME, "status": "done"}],
+        } if accepted else {"error": "fixture unauthorized"}
+        body = json.dumps(payload).encode()
+        self.send_response(200 if accepted else 401)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_POST(self):
+        RESULTS.append("unexpected-post")
+        self.send_error(405)
+
+def adb(*args, allow_error=False):
+    result = subprocess.run(["adb", "-s", DEVICE, *args], text=True,
+                            capture_output=True, timeout=35)
+    if result.returncode and not allow_error:
+        raise RuntimeError(f"ADB command failed: {args[0]} {args[1:2]}: {result.stderr.strip()}")
+    return result.stdout
+
+def screen():
+    adb("shell", "uiautomator", "dump", "/sdcard/hud-synthetic-ui.xml", allow_error=True)
+    xml = adb("exec-out", "cat", "/sdcard/hud-synthetic-ui.xml", allow_error=True)
+    try:
+        return list(ET.fromstring(xml).iter("node"))
+    except ET.ParseError:
+        return []
+
+def visible(node, options):
+    return node.get("text", "") in options or node.get("content-desc", "") in options
+
+def wait_screen(*options, timeout=30):
+    until = time.monotonic() + timeout
+    while time.monotonic() < until:
+        nodes = screen()
+        for node in nodes:
+            if visible(node, options):
+                return node, nodes
+        time.sleep(.15)
+    names = {n.get("text", "") for n in screen() if n.get("text") not in (None, "", TOKEN, BAD)}
+    raise AssertionError(f"Missing native control {options}: visible labels {sorted(names)}")
+
+def tap(*options):
+    node, _ = wait_screen(*options)
+    points = [int(x) for x in re.findall(r"\d+", node.get("bounds", ""))]
+    assert len(points) == 4 and points[0] < points[2] and points[1] < points[3], options
+    adb("shell", "input", "tap", str((points[0]+points[2])//2), str((points[1]+points[3])//2))
+
+def show_file(filename):
+    tap("Import setup file (fastest)")
+    nodes = screen()
+    if not any(visible(n, (filename,)) for n in nodes):
+        tap("Show roots", "Open navigation drawer")
+        tap("Downloads", "Download")
+    tap(filename)
+    _, nodes = wait_screen("Review connection")
+    assert any(ORIGIN in n.get("text", "") for n in nodes), "review omits test origin"
+    assert all(TOKEN not in n.get("text", "") and BAD not in n.get("text", "") for n in nodes)
+    tap("Connect")
+
+with ThreadingHTTPServer(("127.0.0.1", PORT), Fixture) as server:
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(ROOT / "leaf.pem", ROOT / "leaf.key")
+    server.socket = context.wrap_socket(server.socket, server_side=True)
+    Thread(target=server.serve_forever, daemon=True).start()
+    adb("install", "-t", APK)
+    assert "Success" in adb("shell", "pm", "clear", PACKAGE)
+    for filename, token in [("hud-fixture-valid.json", TOKEN), ("hud-fixture-reject.json", BAD)]:
+        path = ROOT / filename
+        path.write_text(json.dumps({"version": 1, "feedOrigin": ORIGIN, "feedToken": token}))
+        adb("push", str(path), "/sdcard/Download/" + filename)
+    adb("shell", "am", "start", "-n", PACKAGE + "/.MainActivity")
+    tap("Settings")
+    wait_screen("Server not connected")
+    assert not RESULTS, "clean launch attempted a feed request"
+    print("AOSP fresh install: no feed configured or contacted", flush=True)
+    tap("Connect")
+    show_file("hud-fixture-reject.json")
+    _, reject_nodes = wait_screen("OK")
+    assert any("did not accept" in n.get("text", "") for n in reject_nodes)
+    assert RESULTS == ["denied"], RESULTS
+    tap("OK")
+    wait_screen("Server not connected")
+    print("Native import displayed HTTPS destination, rejected fixture token with HTTP 401, did not save it", flush=True)
+    tap("Connect")
+    show_file("hud-fixture-valid.json")
+    wait_screen("Server · Connected", "Server · Set up")
+    assert "accepted" in RESULTS, RESULTS
+    tap("Work")
+    wait_screen(NAME)
+    assert all(x in {"accepted", "denied"} for x in RESULTS), RESULTS
+    print("Native import accepted valid fixture token, saved native connection, and rendered the synthetic Work row", flush=True)
